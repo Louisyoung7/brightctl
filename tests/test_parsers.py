@@ -53,6 +53,7 @@ TERSE = """VCP 10 C 49 100
 VCP 12 C 0 100
 VCP 60 SNC x0f
 VCP 62 C 50 100
+VCP 02 CNC x00 x02 x00 x02
 VCP 87 ERR
 """
 
@@ -111,6 +112,9 @@ def test_terse_vcp_parses_continuous_and_enumerated() -> None:
     assert readings[0x60].kind == "SNC"
     assert readings[0x60].value == 0x0F
     assert readings[0x60].maximum is None
+    assert readings[0x02].kind == "CNC"
+    assert readings[0x02].value == 0x00020002
+    assert readings[0x02].maximum is None
     assert 0x87 not in readings
 
 

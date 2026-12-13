@@ -41,7 +41,7 @@ def main() -> int:
     performance = PerformanceOptions(
         sleep_multiplier=sleep_multiplier_for(load_performance_mode())
     )
-    window = MainWindow(DdcutilCLI(performance=performance))
+    window = MainWindow(DdcutilCLI(performance=performance), performance=performance)
     window.show()
     return app.exec()
 

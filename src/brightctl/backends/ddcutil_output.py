@@ -9,7 +9,7 @@ _DISPLAY_HEADER_RE = re.compile(r"^Display\s+(\d+)\s*$")
 _FIELD_RE = re.compile(r"^\s+([^:]+):\s*(.*)$")
 _FEATURE_RE = re.compile(r"^\s{3}Feature:\s*([0-9A-Fa-f]{2})\s*(?:\((.*)\))?\s*$")
 _VALUE_ENTRY_RE = re.compile(r"^([0-9A-Fa-f]{2}):\s*(.*)$")
-_TERSE_RE = re.compile(r"^VCP\s+([0-9A-Fa-f]{2})\s+(C|SNC|CNC|T|DD)\s+(\S+)(?:\s+(\S+))?\s*$")
+_TERSE_RE = re.compile(r"^VCP\s+([0-9A-Fa-f]{2})\s+(C|SNC|CNC|T|DD)\s+(.+?)\s*$")
 
 
 def parse_detect_brief(text: str) -> list[Display]:
@@ -106,14 +106,20 @@ def parse_terse_vcp(text: str) -> dict[int, VcpReading]:
         match = _TERSE_RE.match(line.strip())
         if match is None:
             continue
-        value = _parse_number(match.group(3))
+        kind = match.group(2)
+        tokens = match.group(3).split()
+        if not tokens:
+            continue
+        if kind == "CNC":
+            value = _combine_bytes(tokens)
+            maximum = None
+        else:
+            value = _parse_number(tokens[0])
+            maximum = _parse_number(tokens[1]) if len(tokens) > 1 else None
         if value is None:
             continue
-        maximum = _parse_number(match.group(4)) if match.group(4) else None
         code = int(match.group(1), 16)
-        readings[code] = VcpReading(
-            code=code, kind=match.group(2), value=value, maximum=maximum
-        )
+        readings[code] = VcpReading(code=code, kind=kind, value=value, maximum=maximum)
     return readings
 
 
@@ -136,3 +142,13 @@ def _parse_number(token: str) -> int | None:
         return int(token)
     except ValueError:
         return None
+
+
+def _combine_bytes(tokens: list[str]) -> int | None:
+    value = 0
+    for token in tokens:
+        byte = _parse_number(token)
+        if byte is None or not 0 <= byte <= 0xFF:
+            return None
+        value = (value << 8) | byte
+    return value

@@ -59,3 +59,8 @@ def sort_key(code: int) -> tuple[int, int]:
 def is_readonly(code: int) -> bool:
     info = _KNOWN.get(code)
     return info.readonly if info else False
+
+
+def is_control(code: int) -> bool:
+    info = _KNOWN.get(code)
+    return info is not None and not info.readonly

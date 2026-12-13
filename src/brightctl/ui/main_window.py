@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSplitter,
     QSystemTrayIcon,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -26,6 +27,8 @@ from ..models.displays import Display
 from ..models.vcp import Capabilities, VcpFeature, VcpReading
 from ..services.hotplug import HotplugMonitor
 from ..services.presets import Preset, PresetStore
+from ..services.settings import PerformanceOptions
+from ..services.state import DisplayStateStore
 from ..services.worker import DeviceWorker
 from .control_rows import ContinuousRow, EnumRow, ReadOnlyRow
 from .settings_dialog import SettingsDialog
@@ -33,10 +36,17 @@ from .tray_icon import make_app_icon
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, backend: MonitorBackend, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        backend: MonitorBackend,
+        parent: QWidget | None = None,
+        performance: PerformanceOptions | None = None,
+    ) -> None:
         super().__init__(parent)
         self._worker = DeviceWorker(backend, self)
+        self._performance = performance or PerformanceOptions()
         self._presets = PresetStore()
+        self._state = DisplayStateStore()
         self._pending_apply: Preset | None = None
         self._current: Display | None = None
         self._rows: dict[int, QWidget] = {}
@@ -44,6 +54,13 @@ class MainWindow(QMainWindow):
         self._tray: QSystemTrayIcon | None = None
         self._signature: tuple | None = None
         self._force_reload = False
+        self._detail_features: list[VcpFeature] = []
+        self._detail_button: QToolButton | None = None
+        self._detail_container: QWidget | None = None
+        self._detail_layout: QVBoxLayout | None = None
+        self._details_built = False
+        self._details_loading = False
+        self._cached_details: dict[int, VcpReading] | None = None
 
         self.setWindowTitle("Brightctl")
         self.resize(780, 560)
@@ -122,7 +139,8 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("正在检测显示器…")
 
         self._worker.detected.connect(self._on_detected)
-        self._worker.loaded.connect(self._on_loaded)
+        self._worker.partial_loaded.connect(self._on_partial_loaded)
+        self._worker.details_loaded.connect(self._on_details_loaded)
         self._worker.write_finished.connect(self._on_write_finished)
         self._worker.apply_finished.connect(self._on_apply_finished)
         self._worker.values_ready.connect(self._on_values_ready)
@@ -177,43 +195,181 @@ class MainWindow(QMainWindow):
         display: Display = current.data(Qt.UserRole)
         self._current = display
         self._refresh_presets()
-        self._clear_panel()
-        self._show_placeholder("正在读取显示器参数…")
-        self.statusBar().showMessage(f"正在读取 {display.label}…")
+        cached = self._state.load(display)
+        if cached is not None:
+            self._cached_details = cached.details or None
+            self._render_core(display, cached.caps, cached.core, from_cache=True)
+            self.statusBar().showMessage(f"已显示上次读数，正在刷新 {display.label}…")
+        else:
+            self._cached_details = None
+            self._clear_panel()
+            self._show_placeholder("正在读取核心参数…")
+            self.statusBar().showMessage(f"正在读取 {display.label}…")
         self._worker.request_load(display)
 
-    def _on_loaded(
+    def _on_partial_loaded(
         self, display: Display, caps: Capabilities, readings: dict[int, VcpReading]
     ) -> None:
         if self._current is None or display.bus != self._current.bus:
             return
-        self._clear_panel()
+        self._render_core(display, caps, readings, from_cache=False)
 
+    def _render_core(
+        self,
+        display: Display,
+        caps: Capabilities,
+        readings: dict[int, VcpReading],
+        *,
+        from_cache: bool,
+    ) -> None:
+        details_open = (
+            self._detail_container is not None and self._detail_container.isVisible()
+        )
+        self._clear_panel()
         features = sorted(caps.features, key=lambda feature: catalog.sort_key(feature.code))
-        if not features:
-            self._show_placeholder("该显示器未报告可控制的特性")
-            return
+        self._detail_features = [
+            feature for feature in features if not catalog.is_control(feature.code)
+        ]
 
         missing = 0
         for feature in features:
+            if not catalog.is_control(feature.code):
+                continue
             reading = readings.get(feature.code)
             if reading is None:
                 missing += 1
-                continue
-            row = self._build_row(feature, reading)
+                row = ReadOnlyRow(
+                    catalog.feature_name(feature.code, feature.name), "无响应（F5 重试）"
+                )
+            else:
+                row = self._build_row(feature, reading)
+                self._rows[feature.code] = row
             row.setToolTip(f"VCP 0x{feature.code:02X} · {feature.name}")
-            self._rows[feature.code] = row
             self._panel_layout.addWidget(row)
-        self._panel_layout.addStretch(1)
 
-        if not self._rows:
-            self._show_placeholder("显示器没有返回可读特性（F5 重试）")
+        if not self._rows and not self._detail_features:
+            self._show_placeholder("该显示器未报告可控制的特性")
             return
 
-        message = f"{display.label} · MCCS {caps.mccs_version or '?'} · {len(self._rows)} 项可调"
-        if missing:
-            message += f" · {missing} 项无响应（F5 重试）"
-        self.statusBar().showMessage(message)
+        if not self._rows:
+            hint = QLabel("没有可调控件")
+            hint.setStyleSheet("color: palette(mid);")
+            self._panel_layout.addWidget(hint)
+
+        if self._detail_features:
+            self._build_details_section()
+
+        self._panel_layout.addStretch(1)
+
+        if not from_cache:
+            self._state.save_core(display, caps, readings)
+            stored = self._state.load(display)
+            self._cached_details = (
+                stored.details if stored is not None and stored.details else None
+            )
+            parts = [display.label, f"MCCS {caps.mccs_version or '?'}"]
+            if self._rows:
+                parts.append(f"{len(self._rows)} 项可调")
+            if missing:
+                parts.append(f"{missing} 项无响应（F5 重试）")
+            if self._detail_features:
+                parts.append(f"{len(self._detail_features)} 项更多参数待展开")
+            self.statusBar().showMessage(" · ".join(parts))
+
+        if details_open and self._detail_button is not None:
+            self._detail_button.setChecked(True)
+
+    def _build_details_section(self) -> None:
+        button = QToolButton()
+        button.setText(f"更多参数与信息（{len(self._detail_features)} 项）")
+        button.setCheckable(True)
+        button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        button.setArrowType(Qt.RightArrow)
+        button.setAutoRaise(True)
+        button.toggled.connect(self._on_details_toggled)
+
+        container = QWidget()
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+        container.setVisible(False)
+
+        self._detail_button = button
+        self._detail_container = container
+        self._detail_layout = layout
+        self._details_built = False
+        self._details_loading = False
+        self._panel_layout.addWidget(button)
+        self._panel_layout.addWidget(container)
+
+    def _on_details_toggled(self, expanded: bool) -> None:
+        if self._detail_button is None or self._detail_container is None:
+            return
+        self._detail_button.setArrowType(Qt.DownArrow if expanded else Qt.RightArrow)
+        self._detail_container.setVisible(expanded)
+        if not expanded or self._details_built or self._details_loading:
+            return
+        if self._cached_details is not None:
+            self._build_details(self._cached_details)
+            self._cached_details = None
+        self._start_details_load()
+
+    def _start_details_load(self) -> None:
+        if self._current is None or self._details_loading:
+            return
+        self._details_loading = True
+        if not self._details_built:
+            self._show_details_message("正在读取更多参数…")
+        self.statusBar().showMessage("正在读取更多参数…")
+        self._worker.request_details(self._current)
+
+    def _show_details_message(self, text: str) -> None:
+        if self._detail_layout is None:
+            return
+        self._clear_layout(self._detail_layout)
+        label = QLabel(text)
+        label.setStyleSheet("color: palette(mid);")
+        self._detail_layout.addWidget(label)
+
+    def _build_details(self, readings: dict[int, VcpReading]) -> None:
+        if self._detail_layout is None:
+            return
+        self._clear_layout(self._detail_layout)
+        for feature in self._detail_features:
+            name = catalog.feature_name(feature.code, feature.name)
+            reading = readings.get(feature.code)
+            if reading is None:
+                row = ReadOnlyRow(name, "无响应（F5 重试）")
+                self._rows.pop(feature.code, None)
+            else:
+                row = self._build_row(feature, reading)
+                self._rows[feature.code] = row
+            row.setToolTip(f"VCP 0x{feature.code:02X} · {feature.name}")
+            self._detail_layout.addWidget(row)
+        self._details_built = True
+
+    def _on_details_loaded(
+        self, display: Display, readings: dict[int, VcpReading]
+    ) -> None:
+        if self._current is None or display.bus != self._current.bus:
+            return
+        self._details_loading = False
+        self._state.save_details(display, readings)
+        if self._detail_container is not None and (
+            self._details_built or self._detail_container.isVisible()
+        ):
+            self._build_details(readings)
+        else:
+            self._cached_details = readings
+        self.statusBar().showMessage(f"更多参数已载入（{len(readings)} 项）", 3000)
+
+    @staticmethod
+    def _clear_layout(layout: QVBoxLayout) -> None:
+        while layout.count():
+            item = layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
 
     def _build_row(self, feature: VcpFeature, reading: VcpReading) -> QWidget:
         code = feature.code
@@ -344,6 +500,7 @@ class MainWindow(QMainWindow):
         SettingsDialog(self).exec()
 
     def _on_failed(self, message: str) -> None:
+        self._details_loading = False
         self.statusBar().showMessage(f"操作失败：{message}", 6000)
 
     def _refresh_current(self) -> None:
@@ -405,6 +562,12 @@ class MainWindow(QMainWindow):
             if widget is not None:
                 widget.deleteLater()
         self._rows.clear()
+        self._detail_features = []
+        self._detail_button = None
+        self._detail_container = None
+        self._detail_layout = None
+        self._details_built = False
+        self._details_loading = False
 
     def _show_placeholder(self, text: str) -> None:
         label = QLabel(text)

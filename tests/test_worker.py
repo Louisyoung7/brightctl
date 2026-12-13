@@ -16,7 +16,7 @@ DISPLAY = Display(
 
 class FakeBackend:
     def __init__(self) -> None:
-        self.values = {0x10: 50, 0x12: 40, 0x60: 0x0F}
+        self.values = {0x10: 50, 0x12: 40, 0x60: 0x0F, 0x02: 0x02, 0xF0: 0x01}
         self.writes: list[tuple[int, int]] = []
         self.fail_codes: set[int] = set()
         self.detect_calls = 0
@@ -33,6 +33,8 @@ class FakeBackend:
                 VcpFeature(0x10, "Brightness"),
                 VcpFeature(0x12, "Contrast"),
                 VcpFeature(0x60, "Input Source"),
+                VcpFeature(0x02, "New Control Value"),
+                VcpFeature(0xF0, "Vendor Feature"),
             ],
         )
 
@@ -65,18 +67,32 @@ class FakeBackend:
             raise RuntimeError("；".join(failures))
 
 
-def test_load_emits_capabilities_and_readings() -> None:
+def test_load_emits_control_readings_only() -> None:
     worker = DeviceWorker(FakeBackend())
     events = []
-    worker.loaded.connect(lambda *args: events.append(args))
+    worker.partial_loaded.connect(lambda *args: events.append(args))
 
     worker._load(DISPLAY)
 
     display, caps, readings = events[0]
     assert display == DISPLAY
-    assert len(caps.features) == 3
+    assert len(caps.features) == 5
+    assert set(readings) == {0x10, 0x12, 0x60}
     assert readings[0x10].value == 50
     assert readings[0x60].kind == "SNC"
+
+
+def test_details_reads_non_control_features() -> None:
+    worker = DeviceWorker(FakeBackend())
+    worker._load(DISPLAY)
+    events = []
+    worker.details_loaded.connect(lambda *args: events.append(args))
+
+    worker._details(DISPLAY)
+
+    display, readings = events[0]
+    assert display == DISPLAY
+    assert set(readings) == {0x02, 0xF0}
 
 
 def test_apply_writes_all_values() -> None:
