@@ -21,12 +21,14 @@ def main() -> int:
         sleep_multiplier_for,
     )
     from .ui.main_window import MainWindow
+    from .ui.theme import apply_theme
     from .ui.tray_icon import make_app_icon
 
     app = QApplication(sys.argv)
     app.setApplicationName("brightctl")
     app.setApplicationDisplayName("Brightctl")
     app.setOrganizationName("brightctl")
+    apply_theme(app)
     app.setWindowIcon(make_app_icon())
 
     def quit_on_sigint(*_args: object) -> None:
