@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QComboBox,
@@ -10,10 +10,12 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
     QSplitter,
+    QSystemTrayIcon,
     QVBoxLayout,
     QWidget,
 )
@@ -22,9 +24,11 @@ from ..backends.base import MonitorBackend
 from ..models import catalog
 from ..models.displays import Display
 from ..models.vcp import Capabilities, VcpFeature, VcpReading
+from ..services.hotplug import HotplugMonitor
 from ..services.presets import Preset, PresetStore
 from ..services.worker import DeviceWorker
 from .control_rows import ContinuousRow, EnumRow, ReadOnlyRow
+from .tray_icon import make_app_icon
 
 
 class MainWindow(QMainWindow):
@@ -35,6 +39,10 @@ class MainWindow(QMainWindow):
         self._pending_apply: Preset | None = None
         self._current: Display | None = None
         self._rows: dict[int, QWidget] = {}
+        self._quitting = False
+        self._tray: QSystemTrayIcon | None = None
+        self._signature: tuple | None = None
+        self._force_reload = False
 
         self.setWindowTitle("Brightctl")
         self.resize(780, 560)
@@ -87,13 +95,22 @@ class MainWindow(QMainWindow):
         redetect_action.triggered.connect(self._redetect)
         quit_action = QAction("退出", self)
         quit_action.setShortcut(QKeySequence.Quit)
-        quit_action.triggered.connect(self.close)
+        quit_action.triggered.connect(self._quit)
 
         menu = self.menuBar().addMenu("文件")
         menu.addAction(refresh_action)
         menu.addAction(redetect_action)
         menu.addSeparator()
         menu.addAction(quit_action)
+
+        self._hotplug = HotplugMonitor(self)
+        self._hotplug.connector_changed.connect(self._on_hotplug)
+        self._hotplug_timer = QTimer(self)
+        self._hotplug_timer.setSingleShot(True)
+        self._hotplug_timer.setInterval(1500)
+        self._hotplug_timer.timeout.connect(self._on_hotplug_settled)
+        self._hotplug.start()
+        self._setup_tray()
 
         self._show_placeholder("正在检测显示器…")
         self.statusBar().showMessage("正在检测显示器…")
@@ -110,6 +127,16 @@ class MainWindow(QMainWindow):
         self._worker.request_detect()
 
     def _on_detected(self, displays: list[Display]) -> None:
+        signature = tuple(
+            (display.bus, display.connector, display.manufacturer, display.model, display.serial)
+            for display in displays
+        )
+        if signature == self._signature and not self._force_reload:
+            self.statusBar().showMessage("显示器列表无变化", 2000)
+            return
+        self._signature = signature
+        self._force_reload = False
+
         previous_bus = self._current.bus if self._current else None
         self._current = None
         self._device_list.clear()
@@ -322,6 +349,44 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("正在重新检测显示器…")
         self._worker.request_detect()
 
+    def _on_hotplug(self) -> None:
+        self._hotplug_timer.start()
+
+    def _on_hotplug_settled(self) -> None:
+        self._force_reload = True
+        self.statusBar().showMessage("检测到显示接口变化，正在刷新…")
+        self._worker.request_detect()
+
+    def _setup_tray(self) -> None:
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        self._tray = QSystemTrayIcon(make_app_icon(), self)
+        self._tray.setToolTip("Brightctl")
+        menu = QMenu(self)
+        show_action = menu.addAction("显示窗口")
+        show_action.triggered.connect(self._show_from_tray)
+        refresh_action = menu.addAction("刷新参数")
+        refresh_action.triggered.connect(self._refresh_current)
+        menu.addSeparator()
+        quit_action = menu.addAction("退出")
+        quit_action.triggered.connect(self._quit)
+        self._tray.setContextMenu(menu)
+        self._tray.activated.connect(self._on_tray_activated)
+        self._tray.show()
+
+    def _on_tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
+        if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick):
+            self._show_from_tray()
+
+    def _show_from_tray(self) -> None:
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def _quit(self) -> None:
+        self._quitting = True
+        self.close()
+
     def _clear_panel(self) -> None:
         while self._panel_layout.count():
             item = self._panel_layout.takeAt(0)
@@ -344,8 +409,15 @@ class MainWindow(QMainWindow):
             self.restoreGeometry(geometry)
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if self._tray is not None and not self._quitting:
+            self.hide()
+            event.ignore()
+            return
         QSettings().setValue("window/geometry", self.saveGeometry())
         self._worker.shutdown()
+        self._hotplug.stop()
+        if self._tray is not None:
+            self._tray.hide()
         super().closeEvent(event)
 
 
