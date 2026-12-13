@@ -8,6 +8,7 @@ class VcpInfo:
     name: str
     unit: str = ""
     priority: int = 100
+    readonly: bool = False
 
 
 _KNOWN: dict[int, VcpInfo] = {
@@ -22,12 +23,17 @@ _KNOWN: dict[int, VcpInfo] = {
     0x87: VcpInfo("锐度", "", 90),
     0xD6: VcpInfo("电源模式", "", 95),
     0xCC: VcpInfo("OSD 语言", "", 200),
-    0xAC: VcpInfo("行频", "Hz", 900),
-    0xAE: VcpInfo("场频", "Hz", 900),
-    0xB6: VcpInfo("显示技术", "", 900),
-    0xC6: VcpInfo("应用使能密钥", "", 900),
-    0xC8: VcpInfo("显示控制器类型", "", 900),
-    0xC9: VcpInfo("固件版本", "", 900),
+    0x02: VcpInfo("新控制值", "", 900, readonly=True),
+    0x04: VcpInfo("恢复出厂设置", "", 900, readonly=True),
+    0x05: VcpInfo("恢复亮度/对比度默认值", "", 900, readonly=True),
+    0x08: VcpInfo("恢复颜色默认值", "", 900, readonly=True),
+    0xDF: VcpInfo("VCP 版本", "", 900, readonly=True),
+    0xAC: VcpInfo("行频", "Hz", 900, readonly=True),
+    0xAE: VcpInfo("场频", "Hz", 900, readonly=True),
+    0xB6: VcpInfo("显示技术", "", 900, readonly=True),
+    0xC6: VcpInfo("应用使能密钥", "", 900, readonly=True),
+    0xC8: VcpInfo("显示控制器类型", "", 900, readonly=True),
+    0xC9: VcpInfo("固件版本", "", 900, readonly=True),
 }
 
 
@@ -48,3 +54,8 @@ def unit_for(code: int) -> str:
 def sort_key(code: int) -> tuple[int, int]:
     info = _KNOWN.get(code)
     return (info.priority if info else 100, code)
+
+
+def is_readonly(code: int) -> bool:
+    info = _KNOWN.get(code)
+    return info.readonly if info else False

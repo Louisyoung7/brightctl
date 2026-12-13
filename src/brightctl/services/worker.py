@@ -1,0 +1,67 @@
+from __future__ import annotations
+
+import queue
+import threading
+
+from PySide6.QtCore import QObject, Signal
+
+from ..backends.base import MonitorBackend
+from ..models.displays import Display
+
+
+class DeviceWorker(QObject):
+    detected = Signal(object)
+    loaded = Signal(object, object, object)
+    write_finished = Signal(int, bool, str)
+    failed = Signal(str)
+
+    def __init__(self, backend: MonitorBackend, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self._backend = backend
+        self._tasks: queue.Queue = queue.Queue()
+        self._thread = threading.Thread(
+            target=self._run, name="brightctl-ddc", daemon=True
+        )
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def shutdown(self) -> None:
+        self._tasks.put(None)
+
+    def request_detect(self) -> None:
+        self._tasks.put((self._detect, ()))
+
+    def request_load(self, display: Display) -> None:
+        self._tasks.put((self._load, (display,)))
+
+    def request_write(self, display: Display, code: int, value: int) -> None:
+        self._tasks.put((self._write, (display, code, value)))
+
+    def _run(self) -> None:
+        while True:
+            task = self._tasks.get()
+            if task is None:
+                return
+            fn, args = task
+            try:
+                fn(*args)
+            except Exception as exc:
+                self.failed.emit(str(exc))
+
+    def _detect(self) -> None:
+        self.detected.emit(self._backend.detect())
+
+    def _load(self, display: Display) -> None:
+        caps = self._backend.capabilities(display)
+        codes = [feature.code for feature in caps.features]
+        readings = self._backend.read_vcp(display, codes)
+        self.loaded.emit(display, caps, readings)
+
+    def _write(self, display: Display, code: int, value: int) -> None:
+        try:
+            self._backend.write_vcp(display, code, value)
+        except Exception as exc:
+            self.write_finished.emit(code, False, str(exc))
+            return
+        self.write_finished.emit(code, True, "")
