@@ -1,0 +1,50 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class VcpInfo:
+    name: str
+    unit: str = ""
+    priority: int = 100
+
+
+_KNOWN: dict[int, VcpInfo] = {
+    0x10: VcpInfo("亮度", "%", 10),
+    0x12: VcpInfo("对比度", "%", 20),
+    0x62: VcpInfo("音量", "%", 30),
+    0x60: VcpInfo("输入源", "", 40),
+    0x14: VcpInfo("色温预设", "", 50),
+    0x16: VcpInfo("红色增益", "", 60),
+    0x18: VcpInfo("绿色增益", "", 70),
+    0x1A: VcpInfo("蓝色增益", "", 80),
+    0x87: VcpInfo("锐度", "", 90),
+    0xD6: VcpInfo("电源模式", "", 95),
+    0xCC: VcpInfo("OSD 语言", "", 200),
+    0xAC: VcpInfo("行频", "Hz", 900),
+    0xAE: VcpInfo("场频", "Hz", 900),
+    0xB6: VcpInfo("显示技术", "", 900),
+    0xC6: VcpInfo("应用使能密钥", "", 900),
+    0xC8: VcpInfo("显示控制器类型", "", 900),
+    0xC9: VcpInfo("固件版本", "", 900),
+}
+
+
+def feature_name(code: int, fallback: str) -> str:
+    info = _KNOWN.get(code)
+    if info is not None:
+        return info.name
+    if not fallback or fallback.lower() == "unrecognized feature":
+        return f"特性 {code:02X}"
+    return fallback
+
+
+def unit_for(code: int) -> str:
+    info = _KNOWN.get(code)
+    return info.unit if info else ""
+
+
+def sort_key(code: int) -> tuple[int, int]:
+    info = _KNOWN.get(code)
+    return (info.priority if info else 100, code)
