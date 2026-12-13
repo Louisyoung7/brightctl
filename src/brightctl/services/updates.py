@@ -4,7 +4,12 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 
 from PySide6.QtCore import QObject, QUrl, Signal
-from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
+from PySide6.QtNetwork import (
+    QNetworkAccessManager,
+    QNetworkProxy,
+    QNetworkReply,
+    QNetworkRequest,
+)
 
 GITHUB_OWNER = "Louisyoung7"
 GITHUB_REPO = "brightctl"
@@ -81,6 +86,9 @@ class UpdateChecker(QObject):
         self._current = current_version
         self._manager = QNetworkAccessManager(self)
         self._reply: QNetworkReply | None = None
+
+    def set_proxy(self, proxy: QNetworkProxy) -> None:
+        self._manager.setProxy(proxy)
 
     def check(self) -> None:
         if self._reply is not None:
