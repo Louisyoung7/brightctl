@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "brightctl"
-version = "0.2.0"
+version = "0.3.0"
 description = "PySide6 GUI for controlling external monitors over DDC/CI"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -26,7 +26,8 @@ classifiers = [
 dependencies = ["PySide6>=6.8,<7", "pyudev>=0.24"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "build>=1.2"]
+dev = ["pytest>=8"]
+packaging = ["pyinstaller>=6.0"]
 
 [project.scripts]
 brightctl = "brightctl.app:main"

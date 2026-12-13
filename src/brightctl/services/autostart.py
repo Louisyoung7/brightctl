@@ -29,9 +29,12 @@ def quote_exec(value: str) -> str:
 
 
 def launch_command() -> str:
+    # PyInstaller 打包后 sys.executable 就是 brightctl 二进制，不能再追加 -m。
+    executable = os.path.abspath(sys.executable)
+    if getattr(sys, "frozen", False):
+        return quote_exec(executable)
     # 不能用 resolve()：venv 的 bin/python 通常是指向系统解释器的符号链接，
     # 解析后会丢掉虚拟环境，登录自启时 import brightctl 会失败。
-    executable = os.path.abspath(sys.executable)
     return f"{quote_exec(executable)} -m {APP_NAME}"
 
 

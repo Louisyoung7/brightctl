@@ -46,6 +46,18 @@ def test_desktop_entry_uses_injected_path(tmp_path) -> None:
     assert not path.exists()
 
 
+def test_frozen_build_uses_binary_without_module_flag(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(autostart.sys, "executable", "/opt/brightctl/brightctl")
+    monkeypatch.setattr(autostart.sys, "frozen", True, raising=False)
+
+    autostart.set_enabled(True)
+
+    text = autostart.desktop_path().read_text(encoding="utf-8")
+    assert 'Exec="/opt/brightctl/brightctl"\n' in text
+    assert "-m brightctl" not in text
+
+
 def test_quote_exec_escapes_special_characters() -> None:
     assert autostart.quote_exec("/tmp/a b") == '"/tmp/a b"'
     assert autostart.quote_exec('/tmp/a"b') == '"/tmp/a\\"b"'
