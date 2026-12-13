@@ -33,6 +33,7 @@ _PATHS: dict[str, str] = {
     "chevron-down": '<path d="M6 9l6 6 6-6"/>',
     "chevron-up": '<path d="M6 15l6-6 6 6"/>',
     "check": '<path d="M20 6L9 17l-5-5"/>',
+    "alert": '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>',
     "download": '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
     "plus": '<path d="M12 5v14M5 12h14"/>',
     "trash": '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',

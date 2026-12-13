@@ -1,39 +1,33 @@
 from __future__ import annotations
 
-import math
-
-from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen, QPixmap
 
 
-def make_app_icon(size: int = 64) -> QIcon:
+def make_app_icon(size: int = 256) -> QIcon:
     pixmap = QPixmap(size, size)
-    pixmap.fill(Qt.transparent)
+    pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.Antialiasing)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-    center = QPointF(size / 2, size / 2)
-    color = QColor("#f5a623")
-    painter.setBrush(color)
-    painter.setPen(Qt.NoPen)
-    painter.drawEllipse(center, size * 0.17, size * 0.17)
+    margin = size * 0.04
+    rect = QRectF(margin, margin, size - 2 * margin, size - 2 * margin)
+    gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
+    gradient.setColorAt(0.0, QColor("#ffbe4d"))
+    gradient.setColorAt(1.0, QColor("#e08b12"))
+    painter.setBrush(gradient)
+    painter.setPen(Qt.PenStyle.NoPen)
+    radius = size * 0.22
+    painter.drawRoundedRect(rect, radius, radius)
 
-    pen = QPen(color, size * 0.07)
-    pen.setCapStyle(Qt.RoundCap)
+    pen = QPen(QColor("#1f1f22"), size * 0.052)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
     painter.setPen(pen)
-    for step in range(8):
-        angle = math.radians(step * 45)
-        inner = size * 0.29
-        outer = size * 0.40
-        painter.drawLine(
-            QPointF(
-                center.x() + inner * math.cos(angle),
-                center.y() + inner * math.sin(angle),
-            ),
-            QPointF(
-                center.x() + outer * math.cos(angle),
-                center.y() + outer * math.sin(angle),
-            ),
-        )
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    body = QRectF(size * 0.24, size * 0.28, size * 0.52, size * 0.34)
+    painter.drawRoundedRect(body, size * 0.05, size * 0.05)
+    painter.drawLine(QPointF(size * 0.5, size * 0.62), QPointF(size * 0.5, size * 0.71))
+    painter.drawLine(QPointF(size * 0.37, size * 0.72), QPointF(size * 0.63, size * 0.72))
     painter.end()
     return QIcon(pixmap)

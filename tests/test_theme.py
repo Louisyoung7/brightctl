@@ -1,5 +1,6 @@
 from brightctl.ui import theme
 from brightctl.ui.icons import themed_icon
+from brightctl.ui.tray_icon import make_app_icon
 
 
 def test_token_sets_are_distinct_and_complete() -> None:
@@ -48,3 +49,10 @@ def test_themed_icon_renders(qapp) -> None:
 
     assert not icon.isNull()
     assert not icon.pixmap(18, 18).isNull()
+
+
+def test_app_icon_renders(qapp) -> None:
+    icon = make_app_icon(64)
+
+    assert not icon.isNull()
+    assert not icon.pixmap(64, 64).isNull()

@@ -79,6 +79,14 @@ QLabel[role="badge"] {
 QLabel[role="device-name"] { font-weight: 600; }
 QLabel[role="device-sub"] { color: $text_secondary; font-size: 9pt; }
 QLabel[role="row-name"] { color: $text_secondary; font-size: 10pt; }
+QLabel[role="toast-text"] { color: $text; font-size: 10pt; }
+
+QFrame#toast {
+    background: $surface;
+    border: 1px solid $border;
+    border-radius: 10px;
+}
+QFrame#toast[kind="success"] { border-color: $accent; }
 
 QFrame[role="divider"] { background: $border; border: none; max-height: 1px; }
 

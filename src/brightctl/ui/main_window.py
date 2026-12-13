@@ -33,8 +33,10 @@ from ..services.settings import ControlOptions, PerformanceOptions
 from ..services.state import DisplayStateStore
 from ..services.worker import DeviceWorker
 from .control_rows import ContinuousRow, EnumRow, ReadOnlyRow
+from .icons import themed_icon
 from .settings_dialog import SettingsDialog
 from .theme import manager as active_theme_manager
+from .toast import Toast
 from .tray_icon import make_app_icon
 from .widgets import (
     CardSection,
@@ -65,6 +67,7 @@ class MainWindow(QMainWindow):
         self._rows: dict[int, QWidget] = {}
         self._quitting = False
         self._tray: QSystemTrayIcon | None = None
+        self._toast: Toast | None = None
         self._signature: tuple | None = None
         self._force_reload = False
         self._detail_features: list[VcpFeature] = []
@@ -284,6 +287,7 @@ class MainWindow(QMainWindow):
             refresh = getattr(row, "refresh_icons", None)
             if refresh is not None:
                 refresh()
+        self._refresh_tray_icons()
 
     def _on_detected(self, displays: list[Display]) -> None:
         signature = tuple(
@@ -572,9 +576,9 @@ class MainWindow(QMainWindow):
 
     def _on_write_finished(self, code: int, ok: bool, message: str) -> None:
         if ok:
-            self.statusBar().showMessage(f"VCP 0x{code:02X} 已更新", 3000)
+            self._show_toast(f"VCP 0x{code:02X} 已更新", "success")
         else:
-            self.statusBar().showMessage(f"VCP 0x{code:02X} 设置失败：{message}", 6000)
+            self._show_toast(f"VCP 0x{code:02X} 设置失败：{message}", "error", 6000)
 
     def _refresh_presets(self) -> None:
         self._preset_combo.clear()
@@ -626,10 +630,10 @@ class MainWindow(QMainWindow):
     def _on_apply_finished(self, ok: bool, message: str) -> None:
         preset, self._pending_apply = self._pending_apply, None
         if not ok:
-            self.statusBar().showMessage(f"预设应用失败：{message}", 6000)
+            self._show_toast(f"预设应用失败：{message}", "error", 6000)
             return
         name = preset.name if preset else "预设"
-        self.statusBar().showMessage(f"预设「{name}」已应用", 4000)
+        self._show_toast(f"预设「{name}」已应用", "success", 4000)
         if preset is not None and self._current is not None:
             self._worker.request_read(self._current, list(preset.values))
 
@@ -694,24 +698,38 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("检测到显示接口变化，正在刷新…")
         self._worker.request_detect()
 
+    def _show_toast(self, text: str, kind: str = "info", duration: int = 3000) -> None:
+        if self._toast is not None:
+            self._toast.close()
+            self._toast.deleteLater()
+        self._toast = Toast(self, text, kind, duration)
+        self._toast.present()
+
     def _setup_tray(self) -> None:
         if not QSystemTrayIcon.isSystemTrayAvailable():
             return
         self._tray = QSystemTrayIcon(make_app_icon(), self)
         self._tray.setToolTip("Brightctl")
         menu = QMenu(self)
-        show_action = menu.addAction("显示窗口")
-        show_action.triggered.connect(self._show_from_tray)
-        refresh_action = menu.addAction("刷新参数")
-        refresh_action.triggered.connect(self._refresh_current)
-        settings_action = menu.addAction("首选项…")
-        settings_action.triggered.connect(self._open_settings)
+        self._tray_show_action = menu.addAction(themed_icon("monitor"), "显示窗口")
+        self._tray_show_action.triggered.connect(self._show_from_tray)
+        self._tray_refresh_action = menu.addAction(themed_icon("refresh"), "刷新参数")
+        self._tray_refresh_action.triggered.connect(self._refresh_current)
+        self._tray_settings_action = menu.addAction(themed_icon("settings"), "首选项…")
+        self._tray_settings_action.triggered.connect(self._open_settings)
         menu.addSeparator()
         quit_action = menu.addAction("退出")
         quit_action.triggered.connect(self._quit)
         self._tray.setContextMenu(menu)
         self._tray.activated.connect(self._on_tray_activated)
         self._tray.show()
+
+    def _refresh_tray_icons(self) -> None:
+        if self._tray is None:
+            return
+        self._tray_show_action.setIcon(themed_icon("monitor"))
+        self._tray_refresh_action.setIcon(themed_icon("refresh"))
+        self._tray_settings_action.setIcon(themed_icon("settings"))
 
     def _on_tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
         if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
@@ -755,6 +773,8 @@ class MainWindow(QMainWindow):
             event.ignore()
             return
         QSettings().setValue("window/geometry", self.saveGeometry())
+        if self._toast is not None:
+            self._toast.close()
         self._worker.shutdown()
         self._hotplug.stop()
         if self._tray is not None:
