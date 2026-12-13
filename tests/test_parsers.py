@@ -112,3 +112,37 @@ def test_terse_vcp_parses_continuous_and_enumerated() -> None:
     assert readings[0x60].value == 0x0F
     assert readings[0x60].maximum is None
     assert 0x87 not in readings
+
+
+CAPABILITIES_WITH_TYPES = """Model: T
+MCCS version: 2.1
+VCP Features:
+   Feature: 10 (Brightness)
+      Type: Continuous
+   Feature: 60 (Input Source)
+      Type: Non-continuous
+      Values:
+         0f: DisplayPort-1
+         11: HDMI-1
+"""
+
+
+def test_capabilities_ignores_feature_type_lines() -> None:
+    caps = parse_capabilities(CAPABILITIES_WITH_TYPES)
+
+    features = {feature.code: feature for feature in caps.features}
+    assert set(features) == {0x10, 0x60}
+    assert features[0x10].values == []
+    assert [value.name for value in features[0x60].values] == [
+        "DisplayPort-1",
+        "HDMI-1",
+    ]
+
+
+def test_detect_skips_blocks_without_i2c_bus() -> None:
+    text = """Display 1
+   DRM connector:    card2-DP-3
+   Monitor:          LHC:P2510H PLUS:0
+"""
+
+    assert parse_detect_brief(text) == []
