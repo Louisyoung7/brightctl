@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from PySide6.QtCore import QSettings, QUrl
 from PySide6.QtNetwork import QNetworkProxy, QNetworkProxyFactory, QNetworkProxyQuery
 
+from ..system_env import system_env
+
 MODE_SYSTEM = "system"
 MODE_NONE = "none"
 MODE_MANUAL = "manual"
@@ -66,6 +68,7 @@ def _gsettings(schema: str, key: str) -> str:
             text=True,
             timeout=2,
             check=False,
+            env=system_env(),
         )
     except (OSError, subprocess.SubprocessError):
         return ""

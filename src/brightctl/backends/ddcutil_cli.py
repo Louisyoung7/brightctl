@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import os
 import subprocess
 from typing import Sequence
 
 from ..models.displays import Display
 from ..models.vcp import Capabilities, VcpReading
+from ..system_env import system_env
 from .ddcutil_output import parse_capabilities, parse_detect_brief, parse_terse_vcp
 
 
@@ -53,7 +53,7 @@ class DdcutilCLI:
         return proc.stdout
 
     def _exec(self, args: list[str], timeout: float) -> subprocess.CompletedProcess[str]:
-        env = dict(os.environ, LC_ALL="C", LANG="C")
+        env = system_env({"LC_ALL": "C", "LANG": "C"})
         try:
             return subprocess.run(
                 [self._executable, *args],
