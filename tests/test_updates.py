@@ -1,6 +1,14 @@
 import pytest
 
-from brightctl.services.updates import is_newer, parse_atom_feed, parse_version
+from brightctl.services.updates import (
+    checksum_for,
+    deb_architecture,
+    deb_asset_url,
+    is_newer,
+    parse_atom_feed,
+    parse_version,
+    release_tag,
+)
 
 ATOM = """<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en-US">
@@ -78,3 +86,46 @@ def test_parse_version(text: str, expected: tuple[int, ...] | None) -> None:
 )
 def test_is_newer(candidate: str, current: str, expected: bool) -> None:
     assert is_newer(candidate, current) is expected
+
+
+def test_release_tag_reads_tag_from_release_url() -> None:
+    url = "https://github.com/Louisyoung7/brightctl/releases/tag/v0.4.0"
+    assert release_tag(url) == "v0.4.0"
+    assert release_tag(url + "/") == "v0.4.0"
+
+
+def test_release_tag_rejects_unrelated_urls() -> None:
+    assert release_tag("") == ""
+    assert release_tag("https://github.com/Louisyoung7/brightctl/releases") == ""
+
+
+@pytest.mark.parametrize(
+    ("machine", "expected"),
+    [
+        ("x86_64", "amd64"),
+        ("AMD64", "amd64"),
+        ("aarch64", "arm64"),
+        ("armv7l", "armhf"),
+        ("i686", "i386"),
+        ("riscv64", "riscv64"),
+    ],
+)
+def test_deb_architecture(machine: str, expected: str) -> None:
+    assert deb_architecture(machine) == expected
+
+
+def test_deb_asset_url_matches_release_layout() -> None:
+    assert (
+        deb_asset_url("v0.4.0", "0.4.0", "amd64")
+        == "https://github.com/Louisyoung7/brightctl/releases/download/"
+        "v0.4.0/brightctl_0.4.0_amd64.deb"
+    )
+
+
+def test_checksum_for_matches_named_entry() -> None:
+    digest = "a" * 64
+    text = f"0123  other.deb\n{digest}  brightctl_0.4.0_amd64.deb\n"
+
+    assert checksum_for(text, "brightctl_0.4.0_amd64.deb") == digest
+    assert checksum_for(text, "missing.deb") is None
+    assert checksum_for("not-a-hash  brightctl.deb", "brightctl.deb") is None
