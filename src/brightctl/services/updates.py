@@ -105,7 +105,8 @@ class UpdateChecker(QObject):
         error = reply.error()
         error_text = reply.errorString()
         status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
-        payload = reply.readAll().data()
+        # 失败的 QNetworkReply 设备已关闭，读它会触发 QIODevice::read 警告。
+        payload = reply.readAll().data() if error == QNetworkReply.NetworkError.NoError else b""
         reply.deleteLater()
 
         if error != QNetworkReply.NetworkError.NoError:
