@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "发布标签，例如 v0.1.0"
+        description: "发布标签，例如 v0.3.0"
         required: true
         type: string
       ref:
@@ -18,8 +18,8 @@ permissions:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -52,10 +52,13 @@ jobs:
           print(f"version ok: {tag}")
           PY
 
-      - name: Build wheel and sdist
+      - name: Install packaging dependencies
         run: |
-          python -m pip install --upgrade pip build
-          python -m build
+          python -m pip install --upgrade pip
+          pip install -e ".[packaging]"
+
+      - name: Build deb
+        run: packaging/build_deb.sh
 
       - name: Create GitHub release
         env:
@@ -63,7 +66,7 @@ jobs:
           TAG: ${{ inputs.tag }}
           REF: ${{ inputs.ref }}
         run: |
-          gh release create "$TAG" dist/* \
+          gh release create "$TAG" dist/*.deb dist/checksums.sha256 \
             --target "$REF" \
             --title "$TAG" \
             --generate-notes

@@ -42,10 +42,11 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: pytest -q
 
-  build:
+  build-deb:
     needs: test
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 22.04 上构建，产物在 22.04 / 24.04 上都能安装
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
@@ -55,13 +56,41 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
-      - name: Build wheel and sdist
+      - name: Install packaging dependencies
         run: |
-          python -m pip install --upgrade pip build
-          python -m build
+          sudo apt-get update
+          sudo apt-get install -y desktop-file-utils
+          python -m pip install --upgrade pip
+          pip install -e ".[packaging]"
 
-      - name: Upload artifacts
+      - name: Validate desktop entry
+        run: desktop-file-validate packaging/brightctl.desktop
+
+      - name: Build deb
+        run: packaging/build_deb.sh
+
+      - name: Verify deb
+        run: |
+          deb=$(ls dist/*.deb)
+          dpkg-deb -I "$deb"
+          dpkg-deb -c "$deb" | head -20
+          version=$(dpkg-deb -f "$deb" Version)
+          py_version=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
+          if [ "$version" != "$py_version" ]; then
+            echo "::error::deb 版本 $version 与 pyproject 版本 $py_version 不一致"
+            exit 1
+          fi
+          root=$(mktemp -d)
+          dpkg-deb -x "$deb" "$root"
+          test -L "$root/usr/bin/brightctl"
+          "$root/opt/brightctl/brightctl" --version | grep -q "brightctl $py_version"
+          cd dist && sha256sum -c checksums.sha256
+
+      - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: dist
-          path: dist/*
+          name: brightctl-deb
+          path: |
+            dist/*.deb
+            dist/checksums.sha256
+          if-no-files-found: error
