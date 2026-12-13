@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QSettings, Qt, QTimer
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtCore import QSettings, Qt, QTimer, QUrl
+from PySide6.QtGui import QAction, QDesktopServices, QKeySequence
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -20,12 +20,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .. import __version__
 from ..backends.base import MonitorBackend
 from ..models import catalog
 from ..models.displays import Display
 from ..models.vcp import Capabilities, VcpFeature, VcpReading
+from ..services import autostart
 from ..services.hotplug import HotplugMonitor
 from ..services.presets import Preset, PresetStore
+from ..services.updates import UpdateChecker
 from ..services.worker import DeviceWorker
 from .control_rows import ContinuousRow, EnumRow, ReadOnlyRow
 from .tray_icon import make_app_icon
@@ -41,6 +44,7 @@ class MainWindow(QMainWindow):
         self._rows: dict[int, QWidget] = {}
         self._quitting = False
         self._tray: QSystemTrayIcon | None = None
+        self._updates: UpdateChecker | None = None
         self._signature: tuple | None = None
         self._force_reload = False
 
@@ -102,6 +106,18 @@ class MainWindow(QMainWindow):
         menu.addAction(redetect_action)
         menu.addSeparator()
         menu.addAction(quit_action)
+
+        self._autostart_action = QAction("开机自动启动", self)
+        self._autostart_action.setCheckable(True)
+        self._autostart_action.setChecked(autostart.is_enabled())
+        self._autostart_action.toggled.connect(self._on_autostart_toggled)
+        check_update_action = QAction("检查更新…", self)
+        check_update_action.triggered.connect(self._check_updates)
+
+        settings_menu = self.menuBar().addMenu("设置")
+        settings_menu.addAction(self._autostart_action)
+        settings_menu.addSeparator()
+        settings_menu.addAction(check_update_action)
 
         self._hotplug = HotplugMonitor(self)
         self._hotplug.connector_changed.connect(self._on_hotplug)
@@ -333,6 +349,43 @@ class MainWindow(QMainWindow):
         self._presets.delete(preset.name, self._current)
         self._refresh_presets()
         self.statusBar().showMessage(f"预设「{preset.name}」已删除", 4000)
+
+    def _on_autostart_toggled(self, enabled: bool) -> None:
+        try:
+            autostart.set_enabled(enabled)
+        except OSError as exc:
+            self._autostart_action.blockSignals(True)
+            self._autostart_action.setChecked(not enabled)
+            self._autostart_action.blockSignals(False)
+            QMessageBox.warning(self, "开机自启", f"写入自启项失败：{exc}")
+            return
+        self.statusBar().showMessage("已开启开机自启" if enabled else "已关闭开机自启", 4000)
+
+    def _check_updates(self) -> None:
+        if self._updates is None:
+            self._updates = UpdateChecker(__version__, self)
+            self._updates.update_available.connect(self._on_update_available)
+            self._updates.up_to_date.connect(self._on_up_to_date)
+            self._updates.check_failed.connect(self._on_update_failed)
+        self.statusBar().showMessage("正在检查更新…")
+        self._updates.check()
+
+    def _on_update_available(self, version: str, url: str) -> None:
+        box = QMessageBox(self)
+        box.setWindowTitle("发现新版本")
+        box.setIcon(QMessageBox.Icon.Information)
+        box.setText(f"发现新版本 {version}（当前 {__version__}）")
+        open_button = box.addButton("打开下载页", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("以后再说", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if box.clickedButton() is open_button:
+            QDesktopServices.openUrl(QUrl(url))
+
+    def _on_up_to_date(self, version: str) -> None:
+        QMessageBox.information(self, "检查更新", f"已是最新版本（{version}）。")
+
+    def _on_update_failed(self, message: str) -> None:
+        QMessageBox.warning(self, "检查更新", message)
 
     def _on_failed(self, message: str) -> None:
         self.statusBar().showMessage(f"操作失败：{message}", 6000)
