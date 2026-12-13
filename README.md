@@ -12,6 +12,8 @@ Brightctl 是一个 Linux 下的外接显示器控制工具，通过 DDC/CI 协�
 - 按显示器保存预设档（JSON，可手工编辑）
 - 系统托盘驻留，关闭窗口不退出
 - pyudev 监听 DRM 热插拔事件，插拔显示器自动重检
+- 开机自启开关（XDG autostart）
+- 检查 GitHub Releases 更新，不占用 API 速率额度
 - 命令行模式，可绑定桌面快捷键做亮度 `+/-` 调整
 - 单元测试使用 FakeBackend，无需真实显示器
 
@@ -70,6 +72,7 @@ update-desktop-database ~/.local/share/applications
 - 左侧选择显示器，右侧按能力表生成控件
 - 预设栏可保存、应用、删除当前显示器的参数组合
 - F5 刷新参数；「文件 → 重新检测显示器」手动重扫
+- 「设置 → 开机自动启动」切换登录自启；「设置 → 检查更新…」查询最新版本并打开下载页
 - 有系统托盘时关闭窗口会驻留到托盘，托盘菜单可恢复窗口、刷新或退出
 
 ### 命令行
@@ -98,6 +101,7 @@ $HOME/.../brightctl/.venv/bin/brightctl set brightness -5
 
 - 预设档：`~/.config/brightctl/presets.json`
 - 窗口几何等界面状态：`~/.config/brightctl/brightctl.conf`（QSettings）
+- 开机自启项：`~/.config/autostart/brightctl.desktop`（记录当前 Python 解释器的绝对路径，重建虚拟环境后需在设置里重新开关一次）
 
 ## 开发
 
@@ -114,11 +118,11 @@ QT_QPA_PLATFORM=offscreen .venv/bin/pytest -q
 src/brightctl/
   backends/   # ddcutil CLI 封装与文本输出解析
   models/     # Display / VCP 数据模型与内建码表
-  services/   # 后台工作线程、预设、热插拔
+  services/   # 后台工作线程、预设、热插拔、开机自启、更新检查
   ui/         # 主窗口、动态控件、托盘图标
   cli.py      # 命令行入口
   app.py      # 启动分发（CLI / GUI）
-tests/        # 解析、预设、CLI、控件、worker 单测
+tests/        # 解析、预设、CLI、控件、worker、自启、更新单测
 ```
 
 ## CI 与发布
