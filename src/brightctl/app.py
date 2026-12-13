@@ -8,6 +8,9 @@ def main() -> int:
     if args and (args[0] in cli.COMMANDS or args[0] in ("-h", "--help", "-V", "--version")):
         return cli.run(args)
 
+    import signal
+
+    from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
 
     from .backends.ddcutil_cli import DdcutilCLI
@@ -19,6 +22,16 @@ def main() -> int:
     app.setApplicationDisplayName("Brightctl")
     app.setOrganizationName("brightctl")
     app.setWindowIcon(make_app_icon())
+
+    def quit_on_sigint(*_args: object) -> None:
+        app.quit()
+
+    signal.signal(signal.SIGINT, quit_on_sigint)
+    # Qt 的 C++ 事件循环期间 Python 信号处理器不会执行，空定时器让解释器定期检查 SIGINT
+    heartbeat = QTimer()
+    heartbeat.setInterval(200)
+    heartbeat.timeout.connect(lambda: None)
+    heartbeat.start()
 
     window = MainWindow(DdcutilCLI())
     window.show()
