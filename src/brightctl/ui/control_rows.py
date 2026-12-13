@@ -2,13 +2,13 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QComboBox,
     QHBoxLayout,
     QLabel,
     QSlider,
-    QSpinBox,
     QWidget,
 )
+
+from .widgets import ComboBox, SpinStepper
 
 DEBOUNCE_MS = 120
 NAME_WIDTH = 140
@@ -16,6 +16,7 @@ NAME_WIDTH = 140
 
 def _title_label(text: str) -> QLabel:
     label = QLabel(text)
+    label.setProperty("role", "row-name")
     label.setFixedWidth(NAME_WIDTH)
     return label
 
@@ -32,15 +33,16 @@ class ContinuousRow(QWidget):
         self._syncing = False
         self._pending = value
 
-        self._slider = QSlider(Qt.Horizontal)
+        self._slider = QSlider(Qt.Orientation.Horizontal)
         self._slider.setRange(0, maximum)
         self._slider.setValue(value)
 
-        self._spin = QSpinBox()
+        self._stepper = SpinStepper()
+        self._spin = self._stepper.spin
         self._spin.setRange(0, maximum)
         self._spin.setValue(value)
         self._spin.setSuffix(f" {unit}" if unit else "")
-        self._spin.setFixedWidth(90)
+        self._spin.setFixedWidth(78)
         self._spin.setKeyboardTracking(False)
 
         self._timer = QTimer(self)
@@ -50,9 +52,10 @@ class ContinuousRow(QWidget):
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
         layout.addWidget(_title_label(name))
         layout.addWidget(self._slider, 1)
-        layout.addWidget(self._spin)
+        layout.addWidget(self._stepper)
 
         self._slider.valueChanged.connect(self._on_slider)
         self._spin.valueChanged.connect(self._on_spin)
@@ -100,6 +103,9 @@ class ContinuousRow(QWidget):
         self._spin.setValue(value)
         self._syncing = False
 
+    def refresh_icons(self) -> None:
+        self._stepper.refresh_icons()
+
 
 class EnumRow(QWidget):
     valueCommitted = Signal(int)
@@ -112,7 +118,7 @@ class EnumRow(QWidget):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self._combo = QComboBox()
+        self._combo = ComboBox()
         for value, label in values:
             self._combo.addItem(label, value)
         index = self._combo.findData(current)

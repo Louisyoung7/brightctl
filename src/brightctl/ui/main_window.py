@@ -3,7 +3,6 @@ from __future__ import annotations
 from PySide6.QtCore import QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
-    QComboBox,
     QFrame,
     QHBoxLayout,
     QInputDialog,
@@ -37,7 +36,14 @@ from .control_rows import ContinuousRow, EnumRow, ReadOnlyRow
 from .settings_dialog import SettingsDialog
 from .theme import manager as active_theme_manager
 from .tray_icon import make_app_icon
-from .widgets import CardSection, DeviceItem, ExpanderButton, IconButton, Placeholder
+from .widgets import (
+    CardSection,
+    ComboBox,
+    DeviceItem,
+    ExpanderButton,
+    IconButton,
+    Placeholder,
+)
 
 
 class MainWindow(QMainWindow):
@@ -210,7 +216,7 @@ class MainWindow(QMainWindow):
         return header
 
     def _build_preset_bar(self) -> QHBoxLayout:
-        self._preset_combo = QComboBox()
+        self._preset_combo = ComboBox()
         self._preset_combo.setMinimumWidth(200)
         self._preset_combo.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
@@ -274,6 +280,10 @@ class MainWindow(QMainWindow):
                 widget.refresh_icon()
         if self._detail_button is not None:
             self._detail_button.refresh_icon()
+        for row in self._rows.values():
+            refresh = getattr(row, "refresh_icons", None)
+            if refresh is not None:
+                refresh()
 
     def _on_detected(self, displays: list[Display]) -> None:
         signature = tuple(

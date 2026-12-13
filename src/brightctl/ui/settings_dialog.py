@@ -1,21 +1,21 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QSettings, Qt, QUrl
+from PySide6.QtCore import QEvent, QSettings, QSize, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
-    QComboBox,
     QDialog,
     QFormLayout,
     QGridLayout,
-    QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QMessageBox,
     QProgressDialog,
     QPushButton,
-    QSpinBox,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -46,6 +46,8 @@ from ..services.settings import (
     sleep_multiplier_for,
 )
 from ..services.updates import Release, UpdateChecker, UpdateInstaller, release_tag
+from .icons import themed_icon
+from .widgets import CardSection, ComboBox, SpinStepper
 
 
 class SettingsDialog(QDialog):
@@ -70,129 +72,84 @@ class SettingsDialog(QDialog):
         self._installing = False
 
         self.setWindowTitle("Brightctl 设置")
-        self.setMinimumWidth(460)
+        self.resize(680, 500)
+        self.setMinimumSize(620, 460)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 16, 18, 14)
+        self._nav = QListWidget()
+        self._nav.setObjectName("nav")
+        self._nav.setFixedWidth(150)
+        self._nav.setIconSize(QSize(16, 16))
+        self._nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._stack = QStackedWidget()
+
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        outer.addWidget(self._nav)
+
+        right = QWidget()
+        right_layout = QVBoxLayout(right)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setSpacing(0)
+        right_layout.addWidget(self._stack, 1)
+
+        footer = QHBoxLayout()
+        footer.setContentsMargins(20, 8, 20, 14)
+        footer.addStretch(1)
+        close_button = QPushButton("关闭")
+        close_button.setProperty("variant", "primary")
+        close_button.clicked.connect(self.accept)
+        footer.addWidget(close_button)
+        right_layout.addLayout(footer)
+        outer.addWidget(right, 1)
+
+        self._build_general_page(self._add_page("settings", "通用"))
+        self._build_controls_page(self._add_page("sliders", "参数"))
+        self._build_network_page(self._add_page("globe", "网络"))
+        self._build_update_page(self._add_page("download", "更新"))
+        self._nav.currentRowChanged.connect(self._stack.setCurrentIndex)
+        self._nav.setCurrentRow(0)
+
+    def _add_page(self, icon_name: str, title: str) -> QVBoxLayout:
+        item = QListWidgetItem(themed_icon(icon_name, "secondary", 16), title)
+        item.setSizeHint(QSize(0, 40))
+        self._nav.addItem(item)
+
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(20, 18, 20, 18)
         layout.setSpacing(12)
+        layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self._stack.addWidget(page)
+        return layout
 
-        general = QGroupBox("通用")
-        general_layout = QVBoxLayout(general)
+    def _build_general_page(self, layout: QVBoxLayout) -> None:
+        start = CardSection("启动")
         self._autostart = QCheckBox("登录时自动启动 Brightctl")
         self._autostart.setChecked(autostart.is_enabled())
         self._autostart.toggled.connect(self._on_autostart_toggled)
-        general_layout.addWidget(self._autostart)
-        layout.addWidget(general)
+        start.add_row(self._autostart)
+        layout.addWidget(start)
 
-        performance_group = QGroupBox("读取性能")
-        performance_form = QFormLayout(performance_group)
-        performance_form.setHorizontalSpacing(12)
-        performance_form.setVerticalSpacing(8)
-        self._performance = QComboBox(performance_group)
+        performance = CardSection("读取性能")
+        form = QFormLayout()
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setHorizontalSpacing(16)
+        form.setVerticalSpacing(10)
+        self._performance = ComboBox()
         self._performance.addItem("兼容（最稳，较慢）", PERF_COMPAT)
         self._performance.addItem("平衡（推荐）", PERF_BALANCED)
         self._performance.addItem("快速（最快，个别显示器可能出错）", PERF_FAST)
-        performance_form.addRow("DDC 速度", self._performance)
+        form.addRow("DDC 速度", self._performance)
+        performance.add_layout(form)
         performance_hint = QLabel(
-            "调低 DDC 通信间隔可加快读取和写入。快速模式最省时，若出现读数异常请改回平衡。",
-            performance_group,
+            "调低 DDC 通信间隔可加快读取和写入。快速模式最省时，若出现读数异常请改回平衡。"
         )
         performance_hint.setWordWrap(True)
-        performance_hint.setStyleSheet("color: palette(mid);")
-        performance_form.addRow(performance_hint)
-        layout.addWidget(performance_group)
-
-        controls_group = QGroupBox("显示的参数")
-        controls_layout = QGridLayout(controls_group)
-        controls_layout.setHorizontalSpacing(16)
-        controls_layout.setVerticalSpacing(8)
-        self._control_boxes: dict[int, QCheckBox] = {}
-        choices = catalog.control_choices()
-        for index, (code, info) in enumerate(choices):
-            box = QCheckBox(info.name, controls_group)
-            box.setChecked(self._controls.is_enabled(code))
-            box.toggled.connect(
-                lambda checked, code=code: self._on_control_toggled(code, checked)
-            )
-            self._control_boxes[code] = box
-            controls_layout.addWidget(box, index // 2, index % 2)
-        controls_hint = QLabel(
-            "未勾选的参数不会显示，也不会通过 DDC 读取，可减少启动和刷新耗时。",
-            controls_group,
-        )
-        controls_hint.setWordWrap(True)
-        controls_hint.setStyleSheet("color: palette(mid);")
-        controls_layout.addWidget(controls_hint, (len(choices) + 1) // 2, 0, 1, 2)
-        layout.addWidget(controls_group)
-
-        network = QGroupBox("网络")
-        form = QFormLayout(network)
-        form.setHorizontalSpacing(12)
-        form.setVerticalSpacing(8)
-
-        self._mode = QComboBox(network)
-        self._mode.addItem("跟随系统 / 环境变量", MODE_SYSTEM)
-        self._mode.addItem("不使用代理", MODE_NONE)
-        self._mode.addItem("手动配置", MODE_MANUAL)
-        form.addRow("代理", self._mode)
-
-        self._type = QComboBox(network)
-        self._type.addItem("HTTP", TYPE_HTTP)
-        self._type.addItem("SOCKS5", TYPE_SOCKS5)
-        form.addRow("类型", self._type)
-
-        self._host = QLineEdit(network)
-        self._host.setPlaceholderText(DEFAULT_HOST)
-        form.addRow("地址", self._host)
-
-        self._port = QSpinBox(network)
-        self._port.setRange(1, 65535)
-        self._port.setValue(DEFAULT_PORT)
-        form.addRow("端口", self._port)
-
-        proxy_hint = QLabel("代理仅用于检查更新。GitHub 访问受限时请在此配置。", network)
-        proxy_hint.setWordWrap(True)
-        proxy_hint.setStyleSheet("color: palette(mid);")
-        form.addRow(proxy_hint)
-        layout.addWidget(network)
-
-        update = QGroupBox("更新")
-        update_layout = QVBoxLayout(update)
-        version_label = QLabel(f"当前版本：{__version__}", update)
-        version_label.setStyleSheet("color: palette(mid);")
-        update_layout.addWidget(version_label)
-
-        buttons = QHBoxLayout()
-        self._check_button = QPushButton("检查更新", update)
-        self._check_button.clicked.connect(self._check_updates)
-        self._install_button = QPushButton("下载并安装", update)
-        self._install_button.setVisible(False)
-        self._install_button.clicked.connect(self._start_install)
-        self._open_button = QPushButton("打开发布页", update)
-        self._open_button.setVisible(False)
-        self._open_button.clicked.connect(self._open_release_page)
-        buttons.addWidget(self._check_button)
-        buttons.addWidget(self._install_button)
-        buttons.addWidget(self._open_button)
-        buttons.addStretch(1)
-        update_layout.addLayout(buttons)
-
-        self._status = QLabel("点击「检查更新」获取 GitHub 上的最新版本。", update)
-        self._status.setWordWrap(True)
-        self._status.setStyleSheet("color: palette(mid);")
-        update_layout.addWidget(self._status)
-        layout.addWidget(update)
-
-        close_row = QHBoxLayout()
-        close_row.addStretch(1)
-        close_button = QPushButton("关闭", self)
-        close_button.clicked.connect(self.accept)
-        close_row.addWidget(close_button)
-        layout.addLayout(close_row)
-
-        self._mode.currentIndexChanged.connect(self._update_proxy_controls)
-        self._load_proxy()
-        self._update_proxy_controls()
+        performance_hint.setProperty("role", "secondary")
+        performance.add_row(performance_hint)
+        layout.addWidget(performance)
+        layout.addStretch(1)
 
         mode = load_performance_mode(self._settings)
         index = self._performance.findData(mode)
@@ -200,6 +157,125 @@ class SettingsDialog(QDialog):
             index if index >= 0 else self._performance.findData(PERF_BALANCED)
         )
         self._performance.currentIndexChanged.connect(self._on_performance_changed)
+
+    def _build_controls_page(self, layout: QVBoxLayout) -> None:
+        card = CardSection("显示的参数")
+        actions = QHBoxLayout()
+        actions.setContentsMargins(0, 0, 0, 0)
+        actions.setSpacing(8)
+        select_all = QPushButton("全选")
+        select_all.setProperty("variant", "ghost")
+        select_all.setProperty("accent", True)
+        select_all.clicked.connect(lambda: self._set_all_controls(True))
+        select_none = QPushButton("全不选")
+        select_none.setProperty("variant", "ghost")
+        select_none.setProperty("accent", True)
+        select_none.clicked.connect(lambda: self._set_all_controls(False))
+        actions.addWidget(select_all)
+        actions.addWidget(select_none)
+        actions.addStretch(1)
+        card.add_layout(actions)
+
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(16)
+        grid.setVerticalSpacing(8)
+        self._control_boxes: dict[int, QCheckBox] = {}
+        choices = catalog.control_choices()
+        for index, (code, info) in enumerate(choices):
+            box = QCheckBox(info.name)
+            box.setChecked(self._controls.is_enabled(code))
+            box.toggled.connect(
+                lambda checked, code=code: self._on_control_toggled(code, checked)
+            )
+            self._control_boxes[code] = box
+            grid.addWidget(box, index // 2, index % 2)
+        card.add_layout(grid)
+        controls_hint = QLabel(
+            "未勾选的参数不会显示，也不会通过 DDC 读取，可减少启动和刷新耗时。"
+        )
+        controls_hint.setWordWrap(True)
+        controls_hint.setProperty("role", "secondary")
+        card.add_row(controls_hint)
+        layout.addWidget(card)
+        layout.addStretch(1)
+
+    def _build_network_page(self, layout: QVBoxLayout) -> None:
+        card = CardSection("代理")
+        form = QFormLayout()
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setHorizontalSpacing(16)
+        form.setVerticalSpacing(10)
+
+        self._mode = ComboBox()
+        self._mode.addItem("跟随系统 / 环境变量", MODE_SYSTEM)
+        self._mode.addItem("不使用代理", MODE_NONE)
+        self._mode.addItem("手动配置", MODE_MANUAL)
+        form.addRow("代理", self._mode)
+
+        self._type = ComboBox()
+        self._type.addItem("HTTP", TYPE_HTTP)
+        self._type.addItem("SOCKS5", TYPE_SOCKS5)
+        form.addRow("类型", self._type)
+
+        self._host = QLineEdit()
+        self._host.setPlaceholderText(DEFAULT_HOST)
+        form.addRow("地址", self._host)
+
+        self._port = SpinStepper()
+        self._port.setRange(1, 65535)
+        self._port.setValue(DEFAULT_PORT)
+        self._port.setFixedWidth(120)
+        form.addRow("端口", self._port)
+        card.add_layout(form)
+
+        proxy_hint = QLabel("代理仅用于检查更新。GitHub 访问受限时请在此配置。")
+        proxy_hint.setWordWrap(True)
+        proxy_hint.setProperty("role", "secondary")
+        card.add_row(proxy_hint)
+        layout.addWidget(card)
+        layout.addStretch(1)
+
+        self._mode.currentIndexChanged.connect(self._update_proxy_controls)
+        self._load_proxy()
+        self._update_proxy_controls()
+
+    def _build_update_page(self, layout: QVBoxLayout) -> None:
+        card = CardSection("版本与更新")
+        version_label = QLabel(f"当前版本：{__version__}")
+        version_label.setProperty("role", "secondary")
+        card.add_row(version_label)
+
+        buttons = QHBoxLayout()
+        buttons.setContentsMargins(0, 0, 0, 0)
+        buttons.setSpacing(8)
+        self._check_button = QPushButton("检查更新")
+        self._check_button.setProperty("variant", "primary")
+        self._check_button.clicked.connect(self._check_updates)
+        self._install_button = QPushButton("下载并安装")
+        self._install_button.setProperty("variant", "primary")
+        self._install_button.setVisible(False)
+        self._install_button.clicked.connect(self._start_install)
+        self._open_button = QPushButton("打开发布页")
+        self._open_button.setProperty("variant", "ghost")
+        self._open_button.setVisible(False)
+        self._open_button.clicked.connect(self._open_release_page)
+        buttons.addWidget(self._check_button)
+        buttons.addWidget(self._install_button)
+        buttons.addWidget(self._open_button)
+        buttons.addStretch(1)
+        card.add_layout(buttons)
+
+        self._status = QLabel("点击「检查更新」获取 GitHub 上的最新版本。")
+        self._status.setWordWrap(True)
+        self._status.setProperty("role", "secondary")
+        card.add_row(self._status)
+        layout.addWidget(card)
+        layout.addStretch(1)
+
+    def _set_all_controls(self, checked: bool) -> None:
+        for box in self._control_boxes.values():
+            box.setChecked(checked)
 
     def done(self, result: int) -> None:  # noqa: N802 - Qt override
         self._save_proxy()

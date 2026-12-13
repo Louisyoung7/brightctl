@@ -1,11 +1,15 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import (
+    QAbstractSpinBox,
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
     QSizePolicy,
+    QSpinBox,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -13,6 +17,78 @@ from PySide6.QtWidgets import (
 
 from ..models.displays import Display
 from .icons import themed_icon
+
+
+class ComboBox(QComboBox):
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().paintEvent(event)
+        painter = QPainter(self)
+        role = "secondary" if self.isEnabled() else "muted"
+        pixmap = themed_icon("chevron-down", role, 12).pixmap(12, 12)
+        height = pixmap.height() / pixmap.devicePixelRatio()
+        painter.drawPixmap(
+            self.width() - 20, int((self.height() - height) / 2), pixmap
+        )
+        painter.end()
+
+
+class SpinStepper(QWidget):
+    valueChanged = Signal(int)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.spin = QSpinBox(self)
+        self.spin.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+        self.spin.setKeyboardTracking(False)
+        self.spin.setAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        )
+        self.spin.valueChanged.connect(self.valueChanged.emit)
+
+        self._up = self._make_button("chevron-up", 1)
+        self._down = self._make_button("chevron-down", -1)
+        column = QVBoxLayout()
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(1)
+        column.addWidget(self._up)
+        column.addWidget(self._down)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        layout.addWidget(self.spin, 1)
+        layout.addLayout(column)
+        self.refresh_icons()
+
+    def _make_button(self, icon_name: str, direction: int) -> QToolButton:
+        button = QToolButton(self)
+        button.setObjectName("stepper-button")
+        button.setFixedSize(20, 12)
+        button.setIconSize(QSize(12, 12))
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.clicked.connect(
+            lambda: self.spin.setValue(
+                self.spin.value() + direction * self.spin.singleStep()
+            )
+        )
+        return button
+
+    def refresh_icons(self) -> None:
+        self._up.setIcon(themed_icon("chevron-up", "secondary", 12))
+        self._down.setIcon(themed_icon("chevron-down", "secondary", 12))
+
+    def setRange(self, minimum: int, maximum: int) -> None:  # noqa: N802
+        self.spin.setRange(minimum, maximum)
+
+    def setValue(self, value: int) -> None:  # noqa: N802
+        self.spin.setValue(value)
+
+    def value(self) -> int:
+        return self.spin.value()
+
+    def setSuffix(self, suffix: str) -> None:  # noqa: N802
+        self.spin.setSuffix(suffix)
 
 
 class IconButton(QToolButton):
@@ -95,6 +171,9 @@ class CardSection(QFrame):
 
     def add_row(self, widget: QWidget) -> None:
         self._content.addWidget(widget)
+
+    def add_layout(self, layout) -> None:
+        self._content.addLayout(layout)
 
 
 class ExpanderButton(QToolButton):

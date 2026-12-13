@@ -78,6 +78,7 @@ QLabel[role="badge"] {
 }
 QLabel[role="device-name"] { font-weight: 600; }
 QLabel[role="device-sub"] { color: $text_secondary; font-size: 9pt; }
+QLabel[role="row-name"] { color: $text_secondary; font-size: 10pt; }
 
 QFrame[role="divider"] { background: $border; border: none; max-height: 1px; }
 
@@ -116,6 +117,8 @@ QPushButton[variant="ghost"]:hover { background: $surface_hover; color: $text; }
 QPushButton[variant="danger"] { color: $danger; }
 QPushButton[danger="true"] { color: $danger; }
 QPushButton[danger="true"]:disabled { color: $text_muted; }
+QPushButton[accent="true"] { color: $accent; }
+QPushButton[accent="true"]:hover { color: $accent_hover; }
 
 QToolButton {
     background: transparent;
@@ -137,8 +140,10 @@ QToolButton#expander {
     text-align: left;
 }
 QToolButton#expander:hover { background: $surface_hover; }
+QToolButton#stepper-button { padding: 0; border: none; border-radius: 4px; }
+QToolButton#stepper-button:hover { background: $surface_hover; }
 
-QLineEdit, QAbstractSpinBox, QComboBox {
+QLineEdit, QAbstractSpinBox {
     background: $surface;
     color: $text;
     border: 1px solid $border;
@@ -148,21 +153,23 @@ QLineEdit, QAbstractSpinBox, QComboBox {
     selection-background-color: $accent;
     selection-color: $accent_text;
 }
+QComboBox {
+    background: $surface;
+    color: $text;
+    border: 1px solid $border;
+    border-radius: 8px;
+    padding: 4px 26px 4px 8px;
+    min-height: 22px;
+    selection-background-color: $accent;
+    selection-color: $accent_text;
+}
+QComboBox::drop-down { border: none; width: 26px; background: transparent; }
+QComboBox::down-arrow { image: none; width: 0; height: 0; }
 QLineEdit:focus, QAbstractSpinBox:focus, QComboBox:focus { border-color: $accent; }
 QLineEdit:disabled, QAbstractSpinBox:disabled, QComboBox:disabled {
     color: $text_muted;
     background: transparent;
 }
-QAbstractSpinBox { padding-right: 20px; }
-QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
-    subcontrol-origin: border;
-    width: 16px;
-    border: none;
-    background: transparent;
-}
-QAbstractSpinBox::up-button { subcontrol-position: top right; margin-top: 2px; }
-QAbstractSpinBox::down-button { subcontrol-position: bottom right; margin-bottom: 2px; }
-QAbstractSpinBox::up-arrow, QAbstractSpinBox::down-arrow { width: 7px; height: 7px; }
 QComboBox QAbstractItemView {
     background: $surface;
     color: $text;
@@ -178,6 +185,9 @@ QListWidget { background: transparent; border: none; outline: 0; }
 QListWidget::item { color: $text; padding: 8px 10px; border-radius: 8px; margin: 1px 4px; }
 QListWidget::item:hover { background: $surface_hover; }
 QListWidget::item:selected { background: $accent_soft; color: $text; }
+QListWidget#nav { padding: 12px 8px; background: transparent; }
+QListWidget#nav::item { color: $text_secondary; padding: 9px 12px; margin: 1px 0; }
+QListWidget#nav::item:selected { background: $accent_soft; color: $text; }
 
 QScrollArea { border: none; background: transparent; }
 QScrollArea > QWidget > QWidget { background: transparent; }
@@ -223,21 +233,6 @@ QStatusBar QLabel { color: $text_secondary; }
 
 QSplitter::handle { background: $border; }
 QSplitter::handle:horizontal { width: 1px; }
-
-QGroupBox {
-    background: $surface;
-    border: 1px solid $border;
-    border-radius: 10px;
-    margin-top: 14px;
-    padding: 12px 10px 10px 10px;
-}
-QGroupBox::title {
-    subcontrol-origin: margin;
-    left: 12px;
-    padding: 0 4px;
-    color: $text_secondary;
-    background: $bg;
-}
 
 QProgressBar { background: $border; border: none; border-radius: 2px; height: 4px; }
 QProgressBar::chunk { background: $accent; border-radius: 2px; }
