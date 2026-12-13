@@ -26,21 +26,32 @@ from ..services.settings import (
     MODE_MANUAL,
     MODE_NONE,
     MODE_SYSTEM,
+    PERF_BALANCED,
+    PERF_COMPAT,
+    PERF_FAST,
     TYPE_HTTP,
     TYPE_SOCKS5,
+    PerformanceOptions,
     ProxyConfig,
+    load_performance_mode,
     load_proxy_config,
+    save_performance_mode,
     save_proxy_config,
+    sleep_multiplier_for,
 )
 from ..services.updates import UpdateChecker
 
 
 class SettingsDialog(QDialog):
     def __init__(
-        self, parent: QWidget | None = None, settings: QSettings | None = None
+        self,
+        parent: QWidget | None = None,
+        settings: QSettings | None = None,
+        performance: PerformanceOptions | None = None,
     ) -> None:
         super().__init__(parent)
         self._settings = settings if settings is not None else QSettings()
+        self._options = performance
         self._checker: UpdateChecker | None = None
         self._release_url = ""
 
@@ -58,6 +69,24 @@ class SettingsDialog(QDialog):
         self._autostart.toggled.connect(self._on_autostart_toggled)
         general_layout.addWidget(self._autostart)
         layout.addWidget(general)
+
+        performance_group = QGroupBox("读取性能")
+        performance_form = QFormLayout(performance_group)
+        performance_form.setHorizontalSpacing(12)
+        performance_form.setVerticalSpacing(8)
+        self._performance = QComboBox(performance_group)
+        self._performance.addItem("兼容（最稳，较慢）", PERF_COMPAT)
+        self._performance.addItem("平衡（推荐）", PERF_BALANCED)
+        self._performance.addItem("快速（最快，个别显示器可能出错）", PERF_FAST)
+        performance_form.addRow("DDC 速度", self._performance)
+        performance_hint = QLabel(
+            "调低 DDC 通信间隔可加快读取和写入。快速模式最省时，若出现读数异常请改回平衡。",
+            performance_group,
+        )
+        performance_hint.setWordWrap(True)
+        performance_hint.setStyleSheet("color: palette(mid);")
+        performance_form.addRow(performance_hint)
+        layout.addWidget(performance_group)
 
         network = QGroupBox("网络")
         form = QFormLayout(network)
@@ -124,6 +153,13 @@ class SettingsDialog(QDialog):
         self._load_proxy()
         self._update_proxy_controls()
 
+        mode = load_performance_mode(self._settings)
+        index = self._performance.findData(mode)
+        self._performance.setCurrentIndex(
+            index if index >= 0 else self._performance.findData(PERF_BALANCED)
+        )
+        self._performance.currentIndexChanged.connect(self._on_performance_changed)
+
     def done(self, result: int) -> None:  # noqa: N802 - Qt override
         self._save_proxy()
         super().done(result)
@@ -152,6 +188,12 @@ class SettingsDialog(QDialog):
         manual = self._mode.currentData() == MODE_MANUAL
         for widget in (self._type, self._host, self._port):
             widget.setEnabled(manual)
+
+    def _on_performance_changed(self) -> None:
+        mode = str(self._performance.currentData())
+        save_performance_mode(mode, self._settings)
+        if self._options is not None:
+            self._options.sleep_multiplier = sleep_multiplier_for(mode)
 
     def _on_autostart_toggled(self, enabled: bool) -> None:
         try:

@@ -497,7 +497,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(f"预设「{preset.name}」已删除", 4000)
 
     def _open_settings(self) -> None:
-        SettingsDialog(self).exec()
+        SettingsDialog(self, performance=self._performance).exec()
 
     def _on_failed(self, message: str) -> None:
         self._details_loading = False
