@@ -13,7 +13,7 @@ Brightctl 是一个 Linux 下的外接显示器控制工具，通过 DDC/CI 协�
 - 系统托盘驻留，关闭窗口不退出
 - pyudev 监听 DRM 热插拔事件，插拔显示器自动重检
 - 开机自启开关（XDG autostart）
-- 检查 GitHub Releases 更新，不占用 API 速率额度，支持系统或手动 HTTP/SOCKS5 代理
+- 检查 GitHub Releases 更新并直接下载 deb，校验 sha256 后经 pkexec 弹窗授权安装，不占用 API 速率额度，支持系统或手动 HTTP/SOCKS5 代理
 - 命令行模式，可绑定桌面快捷键做亮度 `+/-` 调整
 - 单元测试使用 FakeBackend，无需真实显示器
 
