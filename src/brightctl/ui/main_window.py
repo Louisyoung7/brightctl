@@ -3,10 +3,15 @@ from __future__ import annotations
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
+    QComboBox,
+    QHBoxLayout,
+    QInputDialog,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMessageBox,
+    QPushButton,
     QScrollArea,
     QSplitter,
     QVBoxLayout,
@@ -17,6 +22,7 @@ from ..backends.base import MonitorBackend
 from ..models import catalog
 from ..models.displays import Display
 from ..models.vcp import Capabilities, VcpFeature, VcpReading
+from ..services.presets import Preset, PresetStore
 from ..services.worker import DeviceWorker
 from .control_rows import ContinuousRow, EnumRow, ReadOnlyRow
 
@@ -25,6 +31,8 @@ class MainWindow(QMainWindow):
     def __init__(self, backend: MonitorBackend, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._worker = DeviceWorker(backend, self)
+        self._presets = PresetStore()
+        self._pending_apply: Preset | None = None
         self._current: Display | None = None
         self._rows: dict[int, QWidget] = {}
 
@@ -42,11 +50,35 @@ class MainWindow(QMainWindow):
         self._scroll.setWidgetResizable(True)
         self._scroll.setWidget(self._panel)
 
+        self._preset_combo = QComboBox()
+        self._preset_combo.setMinimumWidth(160)
+        self._preset_apply = QPushButton("应用")
+        self._preset_save = QPushButton("保存当前…")
+        self._preset_delete = QPushButton("删除")
+        self._preset_apply.clicked.connect(self._apply_preset)
+        self._preset_save.clicked.connect(self._save_preset)
+        self._preset_delete.clicked.connect(self._delete_preset)
+
+        preset_bar = QHBoxLayout()
+        preset_bar.setContentsMargins(8, 8, 8, 0)
+        preset_bar.addWidget(QLabel("预设"))
+        preset_bar.addWidget(self._preset_combo, 1)
+        preset_bar.addWidget(self._preset_apply)
+        preset_bar.addWidget(self._preset_save)
+        preset_bar.addWidget(self._preset_delete)
+
+        right = QWidget()
+        right_layout = QVBoxLayout(right)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.addLayout(preset_bar)
+        right_layout.addWidget(self._scroll, 1)
+
         splitter = QSplitter(Qt.Horizontal)
         splitter.addWidget(self._device_list)
-        splitter.addWidget(self._scroll)
+        splitter.addWidget(right)
         splitter.setStretchFactor(1, 1)
         self.setCentralWidget(splitter)
+        self._refresh_presets()
 
         refresh_action = QAction("刷新参数", self)
         refresh_action.setShortcut(QKeySequence.Refresh)
@@ -69,6 +101,8 @@ class MainWindow(QMainWindow):
         self._worker.detected.connect(self._on_detected)
         self._worker.loaded.connect(self._on_loaded)
         self._worker.write_finished.connect(self._on_write_finished)
+        self._worker.apply_finished.connect(self._on_apply_finished)
+        self._worker.values_ready.connect(self._on_values_ready)
         self._worker.failed.connect(self._on_failed)
 
         self._restore_geometry()
@@ -89,6 +123,7 @@ class MainWindow(QMainWindow):
         if not displays:
             self._show_placeholder("未发现支持 DDC/CI 的显示器")
             self.statusBar().showMessage("未发现支持 DDC/CI 的显示器")
+            self._refresh_presets()
             return
 
         self.statusBar().showMessage(f"发现 {len(displays)} 台显示器")
@@ -108,6 +143,7 @@ class MainWindow(QMainWindow):
             return
         display: Display = current.data(Qt.UserRole)
         self._current = display
+        self._refresh_presets()
         self._clear_panel()
         self._show_placeholder("正在读取显示器参数…")
         self.statusBar().showMessage(f"正在读取 {display.label}…")
@@ -188,6 +224,88 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"VCP 0x{code:02X} 已更新", 3000)
         else:
             self.statusBar().showMessage(f"VCP 0x{code:02X} 设置失败：{message}", 6000)
+
+    def _refresh_presets(self) -> None:
+        self._preset_combo.clear()
+        presets = self._presets.for_display(self._current) if self._current else []
+        for preset in presets:
+            self._preset_combo.addItem(preset.name, preset)
+        if not presets:
+            self._preset_combo.addItem("（无预设）", None)
+        self._preset_combo.setEnabled(bool(presets))
+        self._preset_apply.setEnabled(bool(presets))
+        self._preset_delete.setEnabled(bool(presets))
+        self._preset_save.setEnabled(self._current is not None)
+
+    def _snapshot(self) -> dict[int, int]:
+        values: dict[int, int] = {}
+        for code, row in self._rows.items():
+            if isinstance(row, (ContinuousRow, EnumRow)):
+                value = row.value()
+                if value is not None:
+                    values[code] = int(value)
+        return values
+
+    def _save_preset(self) -> None:
+        if self._current is None:
+            return
+        values = self._snapshot()
+        if not values:
+            self.statusBar().showMessage("当前没有可保存的可调控件", 4000)
+            return
+        name, accepted = QInputDialog.getText(self, "保存预设", "预设名称：")
+        name = name.strip()
+        if not accepted or not name:
+            return
+        self._presets.save(name, self._current, values)
+        self._refresh_presets()
+        index = self._preset_combo.findText(name)
+        if index >= 0:
+            self._preset_combo.setCurrentIndex(index)
+        self.statusBar().showMessage(f"预设「{name}」已保存（{len(values)} 项）", 4000)
+
+    def _apply_preset(self) -> None:
+        preset: Preset | None = self._preset_combo.currentData()
+        if preset is None or self._current is None:
+            return
+        self._pending_apply = preset
+        self.statusBar().showMessage(f"正在应用预设「{preset.name}」…")
+        self._worker.request_apply(self._current, preset.values)
+
+    def _on_apply_finished(self, ok: bool, message: str) -> None:
+        preset, self._pending_apply = self._pending_apply, None
+        if not ok:
+            self.statusBar().showMessage(f"预设应用失败：{message}", 6000)
+            return
+        name = preset.name if preset else "预设"
+        self.statusBar().showMessage(f"预设「{name}」已应用", 4000)
+        if preset is not None and self._current is not None:
+            self._worker.request_read(self._current, list(preset.values))
+
+    def _on_values_ready(self, display: Display, readings: dict[int, VcpReading]) -> None:
+        if self._current is None or display.bus != self._current.bus:
+            return
+        for code, reading in readings.items():
+            row = self._rows.get(code)
+            if isinstance(row, (ContinuousRow, EnumRow)):
+                row.set_value(reading.value)
+
+    def _delete_preset(self) -> None:
+        preset: Preset | None = self._preset_combo.currentData()
+        if preset is None or self._current is None:
+            return
+        answer = QMessageBox.question(
+            self,
+            "删除预设",
+            f"确定删除预设「{preset.name}」？",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+        self._presets.delete(preset.name, self._current)
+        self._refresh_presets()
+        self.statusBar().showMessage(f"预设「{preset.name}」已删除", 4000)
 
     def _on_failed(self, message: str) -> None:
         self.statusBar().showMessage(f"操作失败：{message}", 6000)

@@ -87,6 +87,19 @@ class ContinuousRow(QWidget):
         self._dirty = False
         self.valueCommitted.emit(self._pending)
 
+    def value(self) -> int:
+        return self._slider.value()
+
+    def set_value(self, value: int) -> None:
+        value = max(self._slider.minimum(), min(self._slider.maximum(), value))
+        self._timer.stop()
+        self._dirty = False
+        self._pending = value
+        self._syncing = True
+        self._slider.setValue(value)
+        self._spin.setValue(value)
+        self._syncing = False
+
 
 class EnumRow(QWidget):
     valueCommitted = Signal(int)
@@ -116,6 +129,16 @@ class EnumRow(QWidget):
 
     def _on_activated(self, _index: int) -> None:
         self.valueCommitted.emit(self._combo.currentData())
+
+    def value(self) -> int:
+        return self._combo.currentData()
+
+    def set_value(self, value: int) -> None:
+        index = self._combo.findData(value)
+        if index < 0:
+            self._combo.addItem(f"0x{value:02X}", value)
+            index = self._combo.count() - 1
+        self._combo.setCurrentIndex(index)
 
 
 class ReadOnlyRow(QWidget):

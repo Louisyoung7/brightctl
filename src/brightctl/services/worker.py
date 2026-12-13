@@ -13,6 +13,8 @@ class DeviceWorker(QObject):
     detected = Signal(object)
     loaded = Signal(object, object, object)
     write_finished = Signal(int, bool, str)
+    apply_finished = Signal(bool, str)
+    values_ready = Signal(object, object)
     failed = Signal(str)
 
     def __init__(self, backend: MonitorBackend, parent: QObject | None = None) -> None:
@@ -37,6 +39,12 @@ class DeviceWorker(QObject):
 
     def request_write(self, display: Display, code: int, value: int) -> None:
         self._tasks.put((self._write, (display, code, value)))
+
+    def request_apply(self, display: Display, values: dict[int, int]) -> None:
+        self._tasks.put((self._apply, (display, dict(values))))
+
+    def request_read(self, display: Display, codes: list[int]) -> None:
+        self._tasks.put((self._read, (display, list(codes))))
 
     def _run(self) -> None:
         while True:
@@ -65,3 +73,15 @@ class DeviceWorker(QObject):
             self.write_finished.emit(code, False, str(exc))
             return
         self.write_finished.emit(code, True, "")
+
+    def _apply(self, display: Display, values: dict[int, int]) -> None:
+        failures = []
+        for code, value in values.items():
+            try:
+                self._backend.write_vcp(display, code, value)
+            except Exception as exc:
+                failures.append(f"0x{code:02X}: {exc}")
+        self.apply_finished.emit(not failures, "；".join(failures))
+
+    def _read(self, display: Display, codes: list[int]) -> None:
+        self.values_ready.emit(display, self._backend.read_vcp(display, codes))
