@@ -4,8 +4,10 @@ from PySide6.QtNetwork import QNetworkProxy
 import brightctl.ui.settings_dialog as settings_dialog_module
 from brightctl.services import autostart
 from brightctl.services.settings import (
+    ControlOptions,
     PerformanceOptions,
     ProxyConfig,
+    load_control_options,
     load_performance_mode,
     load_proxy_config,
 )
@@ -76,6 +78,30 @@ def test_performance_mode_applies_live_and_persists(
     assert load_performance_mode(store) == "fast"
     restored = SettingsDialog(settings=store)
     assert restored._performance.currentData() == "fast"
+
+
+def test_control_visibility_saved_and_restored(
+    tmp_path, monkeypatch, qapp
+) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    store = QSettings(str(tmp_path / "dialog.ini"), QSettings.Format.IniFormat)
+    options = ControlOptions()
+    dialog = SettingsDialog(settings=store, controls=options)
+
+    assert dialog._control_boxes[0x10].isChecked()
+    assert dialog._control_boxes[0x62].isChecked()
+
+    dialog._control_boxes[0x62].setChecked(False)
+    dialog._control_boxes[0x12].setChecked(False)
+    dialog.done(0)
+
+    assert options.hidden == {0x12, 0x62}
+    assert load_control_options(store).hidden == {0x12, 0x62}
+
+    restored = SettingsDialog(settings=store)
+    assert not restored._control_boxes[0x62].isChecked()
+    assert not restored._control_boxes[0x12].isChecked()
+    assert restored._control_boxes[0x10].isChecked()
 
 
 def test_check_updates_applies_proxy_and_starts_request(

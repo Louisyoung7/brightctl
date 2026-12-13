@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QFormLayout,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -19,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import __version__
+from ..models import catalog
 from ..services import autostart
 from ..services.settings import (
     DEFAULT_HOST,
@@ -31,10 +33,13 @@ from ..services.settings import (
     PERF_FAST,
     TYPE_HTTP,
     TYPE_SOCKS5,
+    ControlOptions,
     PerformanceOptions,
     ProxyConfig,
+    load_control_options,
     load_performance_mode,
     load_proxy_config,
+    save_control_options,
     save_performance_mode,
     save_proxy_config,
     sleep_multiplier_for,
@@ -48,10 +53,14 @@ class SettingsDialog(QDialog):
         parent: QWidget | None = None,
         settings: QSettings | None = None,
         performance: PerformanceOptions | None = None,
+        controls: ControlOptions | None = None,
     ) -> None:
         super().__init__(parent)
         self._settings = settings if settings is not None else QSettings()
         self._options = performance
+        self._controls = (
+            controls if controls is not None else load_control_options(self._settings)
+        )
         self._checker: UpdateChecker | None = None
         self._release_url = ""
 
@@ -87,6 +96,29 @@ class SettingsDialog(QDialog):
         performance_hint.setStyleSheet("color: palette(mid);")
         performance_form.addRow(performance_hint)
         layout.addWidget(performance_group)
+
+        controls_group = QGroupBox("显示的参数")
+        controls_layout = QGridLayout(controls_group)
+        controls_layout.setHorizontalSpacing(16)
+        controls_layout.setVerticalSpacing(8)
+        self._control_boxes: dict[int, QCheckBox] = {}
+        choices = catalog.control_choices()
+        for index, (code, info) in enumerate(choices):
+            box = QCheckBox(info.name, controls_group)
+            box.setChecked(self._controls.is_enabled(code))
+            box.toggled.connect(
+                lambda checked, code=code: self._on_control_toggled(code, checked)
+            )
+            self._control_boxes[code] = box
+            controls_layout.addWidget(box, index // 2, index % 2)
+        controls_hint = QLabel(
+            "未勾选的参数不会显示，也不会通过 DDC 读取，可减少启动和刷新耗时。",
+            controls_group,
+        )
+        controls_hint.setWordWrap(True)
+        controls_hint.setStyleSheet("color: palette(mid);")
+        controls_layout.addWidget(controls_hint, (len(choices) + 1) // 2, 0, 1, 2)
+        layout.addWidget(controls_group)
 
         network = QGroupBox("网络")
         form = QFormLayout(network)
@@ -194,6 +226,10 @@ class SettingsDialog(QDialog):
         save_performance_mode(mode, self._settings)
         if self._options is not None:
             self._options.sleep_multiplier = sleep_multiplier_for(mode)
+
+    def _on_control_toggled(self, code: int, checked: bool) -> None:
+        self._controls.set_enabled(code, checked)
+        save_control_options(self._controls, self._settings)
 
     def _on_autostart_toggled(self, enabled: bool) -> None:
         try:

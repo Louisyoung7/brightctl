@@ -9,6 +9,7 @@ from ..backends.base import MonitorBackend
 from ..models import catalog
 from ..models.displays import Display
 from ..models.vcp import Capabilities
+from .settings import ControlOptions
 
 
 class DeviceWorker(QObject):
@@ -20,9 +21,15 @@ class DeviceWorker(QObject):
     values_ready = Signal(object, object)
     failed = Signal(str)
 
-    def __init__(self, backend: MonitorBackend, parent: QObject | None = None) -> None:
+    def __init__(
+        self,
+        backend: MonitorBackend,
+        parent: QObject | None = None,
+        controls: ControlOptions | None = None,
+    ) -> None:
         super().__init__(parent)
         self._backend = backend
+        self._controls = controls or ControlOptions()
         self._caps: dict[int, Capabilities] = {}
         self._tasks: queue.Queue = queue.Queue()
         self._thread = threading.Thread(
@@ -70,7 +77,11 @@ class DeviceWorker(QObject):
     def _load(self, display: Display) -> None:
         caps = self._backend.capabilities(display)
         self._caps[display.bus] = caps
-        codes = [feature.code for feature in caps.features if catalog.is_control(feature.code)]
+        codes = [
+            feature.code
+            for feature in caps.features
+            if catalog.is_control(feature.code) and self._controls.is_enabled(feature.code)
+        ]
         readings = self._backend.read_vcp(display, codes)
         self.partial_loaded.emit(display, caps, readings)
 

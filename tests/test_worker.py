@@ -2,6 +2,7 @@ from PySide6.QtCore import QEventLoop, QTimer
 
 from brightctl.models.displays import Display
 from brightctl.models.vcp import Capabilities, VcpFeature, VcpReading
+from brightctl.services.settings import ControlOptions
 from brightctl.services.worker import DeviceWorker
 
 DISPLAY = Display(
@@ -80,6 +81,19 @@ def test_load_emits_control_readings_only() -> None:
     assert set(readings) == {0x10, 0x12, 0x60}
     assert readings[0x10].value == 50
     assert readings[0x60].kind == "SNC"
+
+
+def test_load_skips_hidden_controls() -> None:
+    worker = DeviceWorker(
+        FakeBackend(), controls=ControlOptions(hidden={0x12, 0x60})
+    )
+    events = []
+    worker.partial_loaded.connect(lambda *args: events.append(args))
+
+    worker._load(DISPLAY)
+
+    _display, _caps, readings = events[0]
+    assert set(readings) == {0x10}
 
 
 def test_details_reads_non_control_features() -> None:

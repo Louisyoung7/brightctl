@@ -16,6 +16,7 @@ def main() -> int:
     from .backends.ddcutil_cli import DdcutilCLI
     from .services.settings import (
         PerformanceOptions,
+        load_control_options,
         load_performance_mode,
         sleep_multiplier_for,
     )
@@ -41,7 +42,12 @@ def main() -> int:
     performance = PerformanceOptions(
         sleep_multiplier=sleep_multiplier_for(load_performance_mode())
     )
-    window = MainWindow(DdcutilCLI(performance=performance), performance=performance)
+    controls = load_control_options()
+    window = MainWindow(
+        DdcutilCLI(performance=performance),
+        performance=performance,
+        controls=controls,
+    )
     window.show()
     return app.exec()
 

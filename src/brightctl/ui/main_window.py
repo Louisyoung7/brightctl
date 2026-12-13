@@ -27,7 +27,7 @@ from ..models.displays import Display
 from ..models.vcp import Capabilities, VcpFeature, VcpReading
 from ..services.hotplug import HotplugMonitor
 from ..services.presets import Preset, PresetStore
-from ..services.settings import PerformanceOptions
+from ..services.settings import ControlOptions, PerformanceOptions
 from ..services.state import DisplayStateStore
 from ..services.worker import DeviceWorker
 from .control_rows import ContinuousRow, EnumRow, ReadOnlyRow
@@ -41,9 +41,11 @@ class MainWindow(QMainWindow):
         backend: MonitorBackend,
         parent: QWidget | None = None,
         performance: PerformanceOptions | None = None,
+        controls: ControlOptions | None = None,
     ) -> None:
         super().__init__(parent)
-        self._worker = DeviceWorker(backend, self)
+        self._controls = controls or ControlOptions()
+        self._worker = DeviceWorker(backend, self, self._controls)
         self._performance = performance or PerformanceOptions()
         self._presets = PresetStore()
         self._state = DisplayStateStore()
@@ -233,7 +235,9 @@ class MainWindow(QMainWindow):
 
         missing = 0
         for feature in features:
-            if not catalog.is_control(feature.code):
+            if not catalog.is_control(feature.code) or not self._controls.is_enabled(
+                feature.code
+            ):
                 continue
             reading = readings.get(feature.code)
             if reading is None:
@@ -497,7 +501,12 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(f"预设「{preset.name}」已删除", 4000)
 
     def _open_settings(self) -> None:
-        SettingsDialog(self, performance=self._performance).exec()
+        hidden_before = set(self._controls.hidden)
+        SettingsDialog(
+            self, performance=self._performance, controls=self._controls
+        ).exec()
+        if self._controls.hidden != hidden_before:
+            self._refresh_current()
 
     def _on_failed(self, message: str) -> None:
         self._details_loading = False

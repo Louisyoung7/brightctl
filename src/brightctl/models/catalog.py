@@ -64,3 +64,11 @@ def is_readonly(code: int) -> bool:
 def is_control(code: int) -> bool:
     info = _KNOWN.get(code)
     return info is not None and not info.readonly
+
+
+def control_choices() -> list[tuple[int, VcpInfo]]:
+    return sorted(
+        ((code, info) for code, info in _KNOWN.items() if not info.readonly),
+        key=lambda item: (item[1].priority, item[0]),
+    )
+

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from PySide6.QtCore import QSettings, QUrl
 from PySide6.QtNetwork import QNetworkProxy, QNetworkProxyFactory, QNetworkProxyQuery
@@ -35,6 +35,20 @@ _PROBE_URL = "https://github.com"
 @dataclass
 class PerformanceOptions:
     sleep_multiplier: float = PERFORMANCE_MODES[DEFAULT_PERFORMANCE]
+
+
+@dataclass
+class ControlOptions:
+    hidden: set[int] = field(default_factory=set)
+
+    def is_enabled(self, code: int) -> bool:
+        return code not in self.hidden
+
+    def set_enabled(self, code: int, enabled: bool) -> None:
+        if enabled:
+            self.hidden.discard(code)
+        else:
+            self.hidden.add(code)
 
 
 @dataclass(frozen=True)
@@ -147,3 +161,27 @@ def save_performance_mode(mode: str, settings: QSettings | None = None) -> None:
 
 def sleep_multiplier_for(mode: str) -> float:
     return PERFORMANCE_MODES.get(mode, PERFORMANCE_MODES[DEFAULT_PERFORMANCE])
+
+
+def load_control_options(settings: QSettings | None = None) -> ControlOptions:
+    store = settings if settings is not None else QSettings()
+    hidden: set[int] = set()
+    for token in str(store.value("ddc/hidden_controls", "")).split(","):
+        token = token.strip()
+        if not token:
+            continue
+        try:
+            hidden.add(int(token, 16))
+        except ValueError:
+            continue
+    return ControlOptions(hidden=hidden)
+
+
+def save_control_options(
+    options: ControlOptions, settings: QSettings | None = None
+) -> None:
+    store = settings if settings is not None else QSettings()
+    store.setValue(
+        "ddc/hidden_controls", ",".join(f"{code:02X}" for code in sorted(options.hidden))
+    )
+
