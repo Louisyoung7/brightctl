@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QSettings, Qt, QTimer
+from PySide6.QtCore import QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QComboBox,
+    QFrame,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -12,8 +13,10 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMenu,
     QMessageBox,
+    QProgressBar,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSplitter,
     QSystemTrayIcon,
     QToolButton,
@@ -32,7 +35,9 @@ from ..services.state import DisplayStateStore
 from ..services.worker import DeviceWorker
 from .control_rows import ContinuousRow, EnumRow, ReadOnlyRow
 from .settings_dialog import SettingsDialog
+from .theme import manager as active_theme_manager
 from .tray_icon import make_app_icon
+from .widgets import CardSection, DeviceItem, ExpanderButton, IconButton, Placeholder
 
 
 class MainWindow(QMainWindow):
@@ -57,7 +62,7 @@ class MainWindow(QMainWindow):
         self._signature: tuple | None = None
         self._force_reload = False
         self._detail_features: list[VcpFeature] = []
-        self._detail_button: QToolButton | None = None
+        self._detail_button: ExpanderButton | None = None
         self._detail_container: QWidget | None = None
         self._detail_layout: QVBoxLayout | None = None
         self._details_built = False
@@ -65,68 +70,77 @@ class MainWindow(QMainWindow):
         self._cached_details: dict[int, VcpReading] | None = None
 
         self.setWindowTitle("Brightctl")
-        self.resize(780, 560)
+        self.resize(900, 640)
+        self.setMinimumSize(760, 520)
+
+        central = QWidget()
+        root = QVBoxLayout(central)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+
+        root.addWidget(self._build_header())
+        divider = QFrame()
+        divider.setProperty("role", "divider")
+        divider.setFixedHeight(1)
+        root.addWidget(divider)
+
+        self._busy = QProgressBar()
+        self._busy.setRange(0, 0)
+        self._busy.setTextVisible(False)
+        self._busy.setFixedHeight(3)
+        self._busy.setVisible(False)
+        root.addWidget(self._busy)
 
         self._device_list = QListWidget()
-        self._device_list.setMaximumWidth(250)
+        self._device_list.setMinimumWidth(200)
+        self._device_list.setMaximumWidth(300)
+        self._device_list.setSpacing(2)
+        self._device_list.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
         self._device_list.currentItemChanged.connect(self._on_device_changed)
+
+        sidebar = QWidget()
+        sidebar_layout = QVBoxLayout(sidebar)
+        sidebar_layout.setContentsMargins(12, 10, 4, 10)
+        sidebar_layout.setSpacing(6)
+        sidebar_label = QLabel("显示器")
+        sidebar_label.setProperty("role", "section")
+        sidebar_layout.addWidget(sidebar_label)
+        sidebar_layout.addWidget(self._device_list, 1)
 
         self._panel = QWidget()
         self._panel_layout = QVBoxLayout(self._panel)
-        self._panel_layout.setAlignment(Qt.AlignTop)
+        self._panel_layout.setContentsMargins(16, 8, 16, 16)
+        self._panel_layout.setSpacing(12)
+        self._panel_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         self._scroll = QScrollArea()
         self._scroll.setWidgetResizable(True)
         self._scroll.setWidget(self._panel)
 
-        self._preset_combo = QComboBox()
-        self._preset_combo.setMinimumWidth(160)
-        self._preset_apply = QPushButton("应用")
-        self._preset_save = QPushButton("保存当前…")
-        self._preset_delete = QPushButton("删除")
-        self._preset_apply.clicked.connect(self._apply_preset)
-        self._preset_save.clicked.connect(self._save_preset)
-        self._preset_delete.clicked.connect(self._delete_preset)
-
-        preset_bar = QHBoxLayout()
-        preset_bar.setContentsMargins(8, 8, 8, 0)
-        preset_bar.addWidget(QLabel("预设"))
-        preset_bar.addWidget(self._preset_combo, 1)
-        preset_bar.addWidget(self._preset_apply)
-        preset_bar.addWidget(self._preset_save)
-        preset_bar.addWidget(self._preset_delete)
-
         right = QWidget()
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.addLayout(preset_bar)
+        right_layout.setSpacing(0)
+        right_layout.addLayout(self._build_preset_bar())
         right_layout.addWidget(self._scroll, 1)
 
-        splitter = QSplitter(Qt.Horizontal)
-        splitter.addWidget(self._device_list)
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setChildrenCollapsible(False)
+        splitter.addWidget(sidebar)
         splitter.addWidget(right)
         splitter.setStretchFactor(1, 1)
-        self.setCentralWidget(splitter)
+        splitter.setSizes([240, 660])
+        root.addWidget(splitter, 1)
+
+        self.setCentralWidget(central)
+
+        self._status_info = QLabel("")
+        self._status_info.setProperty("role", "secondary")
+        self.statusBar().addPermanentWidget(self._status_info)
+
+        self._setup_shortcuts()
         self._refresh_presets()
-
-        refresh_action = QAction("刷新参数", self)
-        refresh_action.setShortcut(QKeySequence.Refresh)
-        refresh_action.triggered.connect(self._refresh_current)
-        redetect_action = QAction("重新检测显示器", self)
-        redetect_action.triggered.connect(self._redetect)
-        quit_action = QAction("退出", self)
-        quit_action.setShortcut(QKeySequence.Quit)
-        quit_action.triggered.connect(self._quit)
-
-        menu = self.menuBar().addMenu("文件")
-        menu.addAction(refresh_action)
-        menu.addAction(redetect_action)
-        menu.addSeparator()
-        menu.addAction(quit_action)
-
-        settings_action = QAction("首选项…", self)
-        settings_action.triggered.connect(self._open_settings)
-        settings_menu = self.menuBar().addMenu("设置")
-        settings_menu.addAction(settings_action)
 
         self._hotplug = HotplugMonitor(self)
         self._hotplug.connector_changed.connect(self._on_hotplug)
@@ -137,7 +151,14 @@ class MainWindow(QMainWindow):
         self._hotplug.start()
         self._setup_tray()
 
-        self._show_placeholder("正在检测显示器…")
+        theme_manager = active_theme_manager()
+        if theme_manager is not None:
+            theme_manager.changed.connect(self._on_theme_changed)
+
+        self._set_busy(True)
+        self._show_placeholder(
+            "正在检测显示器…", "首次读取显示参数可能需要几秒。"
+        )
         self.statusBar().showMessage("正在检测显示器…")
 
         self._worker.detected.connect(self._on_detected)
@@ -152,12 +173,115 @@ class MainWindow(QMainWindow):
         self._worker.start()
         self._worker.request_detect()
 
+    def _build_header(self) -> QWidget:
+        header = QWidget()
+        layout = QHBoxLayout(header)
+        layout.setContentsMargins(16, 14, 16, 10)
+        layout.setSpacing(10)
+
+        text = QVBoxLayout()
+        text.setSpacing(2)
+        self._header_title = QLabel("Brightctl")
+        self._header_title.setProperty("role", "title")
+        self._header_subtitle = QLabel("正在检测显示器…")
+        self._header_subtitle.setProperty("role", "secondary")
+        text.addWidget(self._header_title)
+        text.addWidget(self._header_subtitle)
+        layout.addLayout(text, 1)
+
+        self._refresh_button = IconButton("refresh", "刷新参数 (F5)")
+        self._refresh_button.clicked.connect(self._refresh_current)
+        self._settings_button = IconButton("settings", "设置")
+        self._settings_button.clicked.connect(self._open_settings)
+        self._more_button = IconButton("more", "更多")
+        self._more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+
+        more_menu = QMenu(self._more_button)
+        redetect_action = more_menu.addAction("重新检测显示器")
+        redetect_action.triggered.connect(self._redetect)
+        more_menu.addSeparator()
+        quit_action = more_menu.addAction("退出")
+        quit_action.triggered.connect(self._quit)
+        self._more_button.setMenu(more_menu)
+
+        layout.addWidget(self._refresh_button)
+        layout.addWidget(self._settings_button)
+        layout.addWidget(self._more_button)
+        return header
+
+    def _build_preset_bar(self) -> QHBoxLayout:
+        self._preset_combo = QComboBox()
+        self._preset_combo.setMinimumWidth(200)
+        self._preset_combo.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
+        self._preset_apply = QPushButton("应用")
+        self._preset_apply.setProperty("variant", "primary")
+        self._preset_save = QPushButton("保存")
+        self._preset_save.setProperty("variant", "ghost")
+        self._preset_delete = QPushButton("删除")
+        self._preset_delete.setProperty("variant", "ghost")
+        self._preset_delete.setProperty("danger", True)
+        self._preset_apply.clicked.connect(self._apply_preset)
+        self._preset_save.clicked.connect(self._save_preset)
+        self._preset_delete.clicked.connect(self._delete_preset)
+
+        bar = QHBoxLayout()
+        bar.setContentsMargins(16, 8, 16, 4)
+        bar.setSpacing(8)
+        label = QLabel("预设")
+        label.setProperty("role", "secondary")
+        bar.addWidget(label)
+        bar.addWidget(self._preset_combo, 1)
+        bar.addWidget(self._preset_apply)
+        bar.addWidget(self._preset_save)
+        bar.addWidget(self._preset_delete)
+        return bar
+
+    def _setup_shortcuts(self) -> None:
+        refresh_action = QAction(self)
+        refresh_action.setShortcut(QKeySequence.StandardKey.Refresh)
+        refresh_action.triggered.connect(self._refresh_current)
+        self.addAction(refresh_action)
+
+        quit_action = QAction(self)
+        quit_action.setShortcut(QKeySequence.StandardKey.Quit)
+        quit_action.triggered.connect(self._quit)
+        self.addAction(quit_action)
+
+    def _set_busy(self, busy: bool) -> None:
+        self._busy.setVisible(busy)
+
+    def _update_header(self, display: Display | None) -> None:
+        if display is None:
+            self._header_title.setText("Brightctl")
+            self._header_subtitle.setText("正在检测显示器…")
+        else:
+            self._header_title.setText(display.label)
+            self._header_subtitle.setText(display.subtitle)
+
+    def _on_theme_changed(self) -> None:
+        for button in (
+            self._refresh_button,
+            self._settings_button,
+            self._more_button,
+        ):
+            button.refresh_icon()
+        for index in range(self._device_list.count()):
+            item = self._device_list.item(index)
+            widget = self._device_list.itemWidget(item)
+            if isinstance(widget, DeviceItem):
+                widget.refresh_icon()
+        if self._detail_button is not None:
+            self._detail_button.refresh_icon()
+
     def _on_detected(self, displays: list[Display]) -> None:
         signature = tuple(
             (display.bus, display.connector, display.manufacturer, display.model, display.serial)
             for display in displays
         )
         if signature == self._signature and not self._force_reload:
+            self._set_busy(False)
             self.statusBar().showMessage("显示器列表无变化", 2000)
             return
         self._signature = signature
@@ -169,22 +293,32 @@ class MainWindow(QMainWindow):
         self._clear_panel()
 
         for display in displays:
-            item = QListWidgetItem(f"{display.label}\n{display.subtitle}")
-            item.setData(Qt.UserRole, display)
+            item = QListWidgetItem()
+            item.setData(Qt.ItemDataRole.UserRole, display)
+            item.setSizeHint(QSize(0, 54))
             self._device_list.addItem(item)
+            self._device_list.setItemWidget(item, DeviceItem(display))
 
         if not displays:
-            self._show_placeholder("未发现支持 DDC/CI 的显示器")
+            self._update_header(None)
+            self._header_subtitle.setText("未发现支持 DDC/CI 的显示器")
+            self._status_info.setText("")
+            self._set_busy(False)
+            self._show_placeholder(
+                "未发现支持 DDC/CI 的显示器",
+                "请确认显示器已连接，并在显示器菜单中启用 DDC/CI。",
+            )
             self.statusBar().showMessage("未发现支持 DDC/CI 的显示器")
             self._refresh_presets()
             return
 
         self.statusBar().showMessage(f"发现 {len(displays)} 台显示器")
+        self._status_info.setText(f"{len(displays)} 台显示器")
         row = 0
         if previous_bus is not None:
             for index in range(self._device_list.count()):
                 item = self._device_list.item(index)
-                if item.data(Qt.UserRole).bus == previous_bus:
+                if item.data(Qt.ItemDataRole.UserRole).bus == previous_bus:
                     row = index
                     break
         self._device_list.setCurrentRow(row)
@@ -194,8 +328,10 @@ class MainWindow(QMainWindow):
     ) -> None:
         if current is None:
             return
-        display: Display = current.data(Qt.UserRole)
+        display: Display = current.data(Qt.ItemDataRole.UserRole)
         self._current = display
+        self._update_header(display)
+        self._set_busy(True)
         self._refresh_presets()
         cached = self._state.load(display)
         if cached is not None:
@@ -214,6 +350,7 @@ class MainWindow(QMainWindow):
     ) -> None:
         if self._current is None or display.bus != self._current.bus:
             return
+        self._set_busy(False)
         self._render_core(display, caps, readings, from_cache=False)
 
     def _render_core(
@@ -233,31 +370,48 @@ class MainWindow(QMainWindow):
             feature for feature in features if not catalog.is_control(feature.code)
         ]
 
-        missing = 0
+        grouped: dict[str, list[VcpFeature]] = {}
         for feature in features:
             if not catalog.is_control(feature.code) or not self._controls.is_enabled(
                 feature.code
             ):
                 continue
-            reading = readings.get(feature.code)
-            if reading is None:
-                missing += 1
-                row = ReadOnlyRow(
-                    catalog.feature_name(feature.code, feature.name), "无响应（F5 重试）"
-                )
-            else:
-                row = self._build_row(feature, reading)
-                self._rows[feature.code] = row
-            row.setToolTip(f"VCP 0x{feature.code:02X} · {feature.name}")
-            self._panel_layout.addWidget(row)
+            grouped.setdefault(catalog.group_for(feature.code), []).append(feature)
+
+        missing = 0
+        for group_name in catalog.GROUP_ORDER:
+            group_features = grouped.get(group_name, [])
+            if not group_features:
+                continue
+            card = CardSection(group_name, len(group_features))
+            for feature in group_features:
+                reading = readings.get(feature.code)
+                if reading is None:
+                    missing += 1
+                    row = ReadOnlyRow(
+                        catalog.feature_name(feature.code, feature.name), "无响应（F5 重试）"
+                    )
+                else:
+                    row = self._build_row(feature, reading)
+                    self._rows[feature.code] = row
+                row.setToolTip(f"VCP 0x{feature.code:02X} · {feature.name}")
+                card.add_row(row)
+            self._panel_layout.addWidget(card)
+
+        self._status_info.setText(
+            f"MCCS {caps.mccs_version or '?'} · {len(self._rows)} 项可调"
+        )
 
         if not self._rows and not self._detail_features:
-            self._show_placeholder("该显示器未报告可控制的特性")
+            self._show_placeholder(
+                "该显示器未报告可控制的特性",
+                "可在设置中调整要显示的参数。",
+            )
             return
 
         if not self._rows:
             hint = QLabel("没有可调控件")
-            hint.setStyleSheet("color: palette(mid);")
+            hint.setProperty("role", "secondary")
             self._panel_layout.addWidget(hint)
 
         if self._detail_features:
@@ -271,9 +425,7 @@ class MainWindow(QMainWindow):
             self._cached_details = (
                 stored.details if stored is not None and stored.details else None
             )
-            parts = [display.label, f"MCCS {caps.mccs_version or '?'}"]
-            if self._rows:
-                parts.append(f"{len(self._rows)} 项可调")
+            parts = [f"已读取 {display.label}"]
             if missing:
                 parts.append(f"{missing} 项无响应（F5 重试）")
             if self._detail_features:
@@ -284,12 +436,7 @@ class MainWindow(QMainWindow):
             self._detail_button.setChecked(True)
 
     def _build_details_section(self) -> None:
-        button = QToolButton()
-        button.setText(f"更多参数与信息（{len(self._detail_features)} 项）")
-        button.setCheckable(True)
-        button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-        button.setArrowType(Qt.RightArrow)
-        button.setAutoRaise(True)
+        button = ExpanderButton("更多参数与信息", len(self._detail_features))
         button.toggled.connect(self._on_details_toggled)
 
         container = QWidget()
@@ -309,7 +456,6 @@ class MainWindow(QMainWindow):
     def _on_details_toggled(self, expanded: bool) -> None:
         if self._detail_button is None or self._detail_container is None:
             return
-        self._detail_button.setArrowType(Qt.DownArrow if expanded else Qt.RightArrow)
         self._detail_container.setVisible(expanded)
         if not expanded or self._details_built or self._details_loading:
             return
@@ -332,13 +478,14 @@ class MainWindow(QMainWindow):
             return
         self._clear_layout(self._detail_layout)
         label = QLabel(text)
-        label.setStyleSheet("color: palette(mid);")
+        label.setProperty("role", "secondary")
         self._detail_layout.addWidget(label)
 
     def _build_details(self, readings: dict[int, VcpReading]) -> None:
         if self._detail_layout is None:
             return
         self._clear_layout(self._detail_layout)
+        card = CardSection("更多参数")
         for feature in self._detail_features:
             name = catalog.feature_name(feature.code, feature.name)
             reading = readings.get(feature.code)
@@ -349,7 +496,8 @@ class MainWindow(QMainWindow):
                 row = self._build_row(feature, reading)
                 self._rows[feature.code] = row
             row.setToolTip(f"VCP 0x{feature.code:02X} · {feature.name}")
-            self._detail_layout.addWidget(row)
+            card.add_row(row)
+        self._detail_layout.addWidget(card)
         self._details_built = True
 
     def _on_details_loaded(
@@ -491,10 +639,10 @@ class MainWindow(QMainWindow):
             self,
             "删除预设",
             f"确定删除预设「{preset.name}」？",
-            QMessageBox.Yes | QMessageBox.No,
-            QMessageBox.No,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
         )
-        if answer != QMessageBox.Yes:
+        if answer != QMessageBox.StandardButton.Yes:
             return
         self._presets.delete(preset.name, self._current)
         self._refresh_presets()
@@ -510,17 +658,20 @@ class MainWindow(QMainWindow):
 
     def _on_failed(self, message: str) -> None:
         self._details_loading = False
+        self._set_busy(False)
         self.statusBar().showMessage(f"操作失败：{message}", 6000)
 
     def _refresh_current(self) -> None:
         if self._current is None:
             return
         self._clear_panel()
+        self._set_busy(True)
         self._show_placeholder("正在读取显示器参数…")
         self.statusBar().showMessage(f"正在刷新 {self._current.label}…")
         self._worker.request_load(self._current)
 
     def _redetect(self) -> None:
+        self._set_busy(True)
         self.statusBar().showMessage("正在重新检测显示器…")
         self._worker.request_detect()
 
@@ -529,6 +680,7 @@ class MainWindow(QMainWindow):
 
     def _on_hotplug_settled(self) -> None:
         self._force_reload = True
+        self._set_busy(True)
         self.statusBar().showMessage("检测到显示接口变化，正在刷新…")
         self._worker.request_detect()
 
@@ -552,7 +704,7 @@ class MainWindow(QMainWindow):
         self._tray.show()
 
     def _on_tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
-        if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick):
+        if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
             self._show_from_tray()
 
     def _show_from_tray(self) -> None:
@@ -578,12 +730,8 @@ class MainWindow(QMainWindow):
         self._details_built = False
         self._details_loading = False
 
-    def _show_placeholder(self, text: str) -> None:
-        label = QLabel(text)
-        label.setAlignment(Qt.AlignCenter)
-        label.setStyleSheet("color: palette(mid);")
-        label.setContentsMargins(0, 24, 0, 24)
-        self._panel_layout.addWidget(label)
+    def _show_placeholder(self, text: str, hint: str = "") -> None:
+        self._panel_layout.addWidget(Placeholder(text, hint))
         self._panel_layout.addStretch(1)
 
     def _restore_geometry(self) -> None:

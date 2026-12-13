@@ -66,6 +66,33 @@ def is_control(code: int) -> bool:
     return info is not None and not info.readonly
 
 
+GROUP_ORDER: tuple[str, ...] = ("图像", "色彩", "音频", "输入", "系统", "信息", "其他")
+
+_GROUPS: dict[int, str] = {
+    0x10: "图像",
+    0x12: "图像",
+    0x87: "图像",
+    0x14: "色彩",
+    0x16: "色彩",
+    0x18: "色彩",
+    0x1A: "色彩",
+    0x62: "音频",
+    0x60: "输入",
+    0xD6: "系统",
+    0xCC: "系统",
+}
+
+
+def group_for(code: int) -> str:
+    if code in _GROUPS:
+        return _GROUPS[code]
+    info = _KNOWN.get(code)
+    if info is not None and info.readonly:
+        return "信息"
+    return "其他"
+
+
+
 def control_choices() -> list[tuple[int, VcpInfo]]:
     return sorted(
         ((code, info) for code, info in _KNOWN.items() if not info.readonly),

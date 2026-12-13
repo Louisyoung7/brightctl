@@ -27,3 +27,21 @@ def test_sort_priority_puts_common_controls_first() -> None:
 def test_units() -> None:
     assert catalog.unit_for(0x62) == "%"
     assert catalog.unit_for(0x60) == ""
+
+
+def test_group_for_known_controls() -> None:
+    assert catalog.group_for(0x10) == "图像"
+    assert catalog.group_for(0x1A) == "色彩"
+    assert catalog.group_for(0x62) == "音频"
+    assert catalog.group_for(0x60) == "输入"
+    assert catalog.group_for(0xCC) == "系统"
+
+
+def test_group_for_readonly_and_unknown() -> None:
+    assert catalog.group_for(0xAC) == "信息"
+    assert catalog.group_for(0xEE) == "其他"
+
+
+def test_every_known_code_has_a_known_group() -> None:
+    for code in catalog._KNOWN:
+        assert catalog.group_for(code) in catalog.GROUP_ORDER

@@ -67,6 +67,19 @@ QLabel { color: $text; background: transparent; }
 QLabel[role="secondary"] { color: $text_secondary; }
 QLabel[role="muted"] { color: $text_muted; }
 QLabel[role="title"] { font-size: 15pt; font-weight: 600; }
+QLabel[role="section"] { color: $text_muted; font-size: 9pt; font-weight: 600; }
+QLabel[role="cardTitle"] { color: $text; font-weight: 600; }
+QLabel[role="badge"] {
+    background: $accent_soft;
+    color: $text_secondary;
+    border-radius: 9px;
+    padding: 1px 8px;
+    font-size: 9pt;
+}
+QLabel[role="device-name"] { font-weight: 600; }
+QLabel[role="device-sub"] { color: $text_secondary; font-size: 9pt; }
+
+QFrame[role="divider"] { background: $border; border: none; max-height: 1px; }
 
 QFrame[card="true"] {
     background: $surface;
@@ -101,6 +114,8 @@ QPushButton[variant="primary"]:disabled {
 QPushButton[variant="ghost"] { background: transparent; border-color: transparent; color: $text_secondary; }
 QPushButton[variant="ghost"]:hover { background: $surface_hover; color: $text; }
 QPushButton[variant="danger"] { color: $danger; }
+QPushButton[danger="true"] { color: $danger; }
+QPushButton[danger="true"]:disabled { color: $text_muted; }
 
 QToolButton {
     background: transparent;
@@ -112,6 +127,16 @@ QToolButton {
 QToolButton:hover { background: $surface_hover; color: $text; }
 QToolButton:pressed { background: $border; }
 QToolButton:checked { background: $accent_soft; color: $text; }
+QToolButton::menu-indicator { image: none; width: 0; }
+QToolButton#expander {
+    background: $surface;
+    color: $text;
+    border: 1px solid $border;
+    border-radius: 10px;
+    padding: 9px 12px;
+    text-align: left;
+}
+QToolButton#expander:hover { background: $surface_hover; }
 
 QLineEdit, QAbstractSpinBox, QComboBox {
     background: $surface;
@@ -194,6 +219,7 @@ QMenu::separator { height: 1px; background: $border; margin: 5px 8px; }
 
 QStatusBar { background: $surface; color: $text_secondary; border-top: 1px solid $border; }
 QStatusBar::item { border: none; }
+QStatusBar QLabel { color: $text_secondary; }
 
 QSplitter::handle { background: $border; }
 QSplitter::handle:horizontal { width: 1px; }
@@ -302,4 +328,8 @@ def apply_theme(app: QApplication) -> ThemeManager:
     if _manager is None or _manager.parent() is not app:
         _manager = ThemeManager(app)
     _manager.refresh()
+    return _manager
+
+
+def manager() -> ThemeManager | None:
     return _manager
