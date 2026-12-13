@@ -46,7 +46,7 @@ ddcutil detect
 从 [Releases](https://github.com/Louisyoung7/brightctl/releases) 下载对应架构的安装包：
 
 ```bash
-sudo apt install ./brightctl_0.4.0_amd64.deb
+sudo apt install ./brightctl_0.5.0_amd64.deb
 ```
 
 安装后可从应用菜单启动，或直接运行 `brightctl`。程序位于 `/opt/brightctl`，
