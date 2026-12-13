@@ -14,6 +14,11 @@ def main() -> int:
     from PySide6.QtWidgets import QApplication
 
     from .backends.ddcutil_cli import DdcutilCLI
+    from .services.settings import (
+        PerformanceOptions,
+        load_performance_mode,
+        sleep_multiplier_for,
+    )
     from .ui.main_window import MainWindow
     from .ui.tray_icon import make_app_icon
 
@@ -33,7 +38,10 @@ def main() -> int:
     heartbeat.timeout.connect(lambda: None)
     heartbeat.start()
 
-    window = MainWindow(DdcutilCLI())
+    performance = PerformanceOptions(
+        sleep_multiplier=sleep_multiplier_for(load_performance_mode())
+    )
+    window = MainWindow(DdcutilCLI(performance=performance))
     window.show()
     return app.exec()
 

@@ -18,7 +18,23 @@ TYPE_SOCKS5 = "socks5"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 7890
 
+PERF_COMPAT = "compat"
+PERF_BALANCED = "balanced"
+PERF_FAST = "fast"
+
+PERFORMANCE_MODES: dict[str, float] = {
+    PERF_COMPAT: 1.0,
+    PERF_BALANCED: 0.5,
+    PERF_FAST: 0.1,
+}
+DEFAULT_PERFORMANCE = PERF_BALANCED
+
 _PROBE_URL = "https://github.com"
+
+
+@dataclass
+class PerformanceOptions:
+    sleep_multiplier: float = PERFORMANCE_MODES[DEFAULT_PERFORMANCE]
 
 
 @dataclass(frozen=True)
@@ -116,3 +132,18 @@ def save_proxy_config(config: ProxyConfig, settings: QSettings | None = None) ->
     store.setValue("proxy/type", config.type)
     store.setValue("proxy/host", config.host)
     store.setValue("proxy/port", config.port)
+
+
+def load_performance_mode(settings: QSettings | None = None) -> str:
+    store = settings if settings is not None else QSettings()
+    mode = str(store.value("ddc/performance", DEFAULT_PERFORMANCE))
+    return mode if mode in PERFORMANCE_MODES else DEFAULT_PERFORMANCE
+
+
+def save_performance_mode(mode: str, settings: QSettings | None = None) -> None:
+    store = settings if settings is not None else QSettings()
+    store.setValue("ddc/performance", mode)
+
+
+def sleep_multiplier_for(mode: str) -> float:
+    return PERFORMANCE_MODES.get(mode, PERFORMANCE_MODES[DEFAULT_PERFORMANCE])

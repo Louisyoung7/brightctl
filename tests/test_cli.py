@@ -40,6 +40,11 @@ class FakeBackend:
         self.writes.append((code, value))
         self.values[code] = value
 
+    def write_vcps(self, display, values):
+        for code, value in values.items():
+            self.writes.append((code, value))
+            self.values[code] = value
+
 
 def test_detect_lists_displays(capsys) -> None:
     assert cli.run(["detect"], backend=FakeBackend()) == 0

@@ -194,14 +194,10 @@ def _apply(
     if not matching:
         raise ValueError(f"显示器没有名为「{name}」的预设")
     preset = matching[0]
-    failures = []
-    for code, value in preset.values.items():
-        try:
-            backend.write_vcp(display, code, value)
-        except DdcutilError as exc:
-            failures.append(f"0x{code:02X}: {exc}")
-    if failures:
-        print("部分设置失败：\n  " + "\n  ".join(failures), file=sys.stderr)
+    try:
+        backend.write_vcps(display, preset.values)
+    except DdcutilError as exc:
+        print(f"部分设置失败：{exc}", file=sys.stderr)
         return 1
     print(f"已应用预设「{name}」（{len(preset.values)} 项）")
     return 0

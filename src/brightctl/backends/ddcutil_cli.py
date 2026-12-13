@@ -5,6 +5,7 @@ from typing import Sequence
 
 from ..models.displays import Display
 from ..models.vcp import Capabilities, VcpReading
+from ..services.settings import PerformanceOptions
 from ..system_env import system_env
 from .ddcutil_output import parse_capabilities, parse_detect_brief, parse_terse_vcp
 
@@ -14,8 +15,13 @@ class DdcutilError(RuntimeError):
 
 
 class DdcutilCLI:
-    def __init__(self, executable: str = "ddcutil") -> None:
+    def __init__(
+        self,
+        executable: str = "ddcutil",
+        performance: PerformanceOptions | None = None,
+    ) -> None:
         self._executable = executable
+        self._performance = performance or PerformanceOptions()
 
     def detect(self) -> list[Display]:
         return parse_detect_brief(self._run(["detect", "--brief"], timeout=30))
@@ -46,6 +52,25 @@ class DdcutilCLI:
             timeout=15,
         )
 
+    def write_vcps(self, display: Display, values: dict[int, int]) -> None:
+        if not values:
+            return
+        args = ["--bus", str(display.bus), "setvcp"]
+        for code, value in values.items():
+            args += [f"{code:02x}", str(value)]
+        args.append("--noverify")
+        proc = self._exec(args, timeout=max(15, len(values) * 3))
+        if proc.returncode == 0:
+            return
+        failures = []
+        for code, value in values.items():
+            try:
+                self.write_vcp(display, code, value)
+            except DdcutilError as exc:
+                failures.append(f"0x{code:02X}: {exc}")
+        if failures:
+            raise DdcutilError("；".join(failures))
+
     def _run(self, args: list[str], timeout: float) -> str:
         proc = self._exec(args, timeout)
         if proc.returncode != 0:
@@ -54,9 +79,13 @@ class DdcutilCLI:
 
     def _exec(self, args: list[str], timeout: float) -> subprocess.CompletedProcess[str]:
         env = system_env({"LC_ALL": "C", "LANG": "C"})
+        performance: list[str] = []
+        multiplier = self._performance.sleep_multiplier
+        if multiplier < 1.0:
+            performance = [f"--sleep-multiplier={multiplier:g}", "--lazy-sleep"]
         try:
             return subprocess.run(
-                [self._executable, *args],
+                [self._executable, *performance, *args],
                 capture_output=True,
                 text=True,
                 timeout=timeout,

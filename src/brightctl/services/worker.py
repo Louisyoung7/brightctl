@@ -75,13 +75,12 @@ class DeviceWorker(QObject):
         self.write_finished.emit(code, True, "")
 
     def _apply(self, display: Display, values: dict[int, int]) -> None:
-        failures = []
-        for code, value in values.items():
-            try:
-                self._backend.write_vcp(display, code, value)
-            except Exception as exc:
-                failures.append(f"0x{code:02X}: {exc}")
-        self.apply_finished.emit(not failures, "；".join(failures))
+        try:
+            self._backend.write_vcps(display, values)
+        except Exception as exc:
+            self.apply_finished.emit(False, str(exc))
+            return
+        self.apply_finished.emit(True, "")
 
     def _read(self, display: Display, codes: list[int]) -> None:
         self.values_ready.emit(display, self._backend.read_vcp(display, codes))

@@ -53,6 +53,17 @@ class FakeBackend:
         self.writes.append((code, value))
         self.values[code] = value
 
+    def write_vcps(self, display: Display, values: dict[int, int]) -> None:
+        failures = []
+        for code, value in values.items():
+            if code in self.fail_codes:
+                failures.append(f"0x{code:02X}: boom")
+                continue
+            self.writes.append((code, value))
+            self.values[code] = value
+        if failures:
+            raise RuntimeError("；".join(failures))
+
 
 def test_load_emits_capabilities_and_readings() -> None:
     worker = DeviceWorker(FakeBackend())
