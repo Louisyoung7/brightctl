@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Brightctl
+GenericName=Monitor Control
+Comment=Control external monitor settings over DDC/CI
+Exec=brightctl
+Icon=brightctl
+Terminal=false
+Categories=Utility;Settings;
+Keywords=monitor;brightness;ddc;display;
+StartupNotify=true
+StartupWMClass=brightctl
