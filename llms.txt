@@ -1,0 +1,60 @@
+# Brightctl
+
+> Brightctl is a Linux tool for controlling external monitors over DDC/CI. It adjusts brightness, contrast, volume, input source, color temperature and RGB gain through a PySide6 GUI or a scriptable CLI, with a system-tray desktop app, per-monitor presets and self-contained Ubuntu deb packages.
+
+Brightctl is designed for Linux desktop users who have external monitors supporting DDC/CI and want to avoid the monitor's OSD buttons. It reads each monitor's MCCS capabilities to generate controls dynamically (continuous sliders, enum dropdowns, read-only rows), keeps all DDC calls in a background worker thread, and offers both a GUI and a CLI sharing the same backend and VCP code table. Presets are stored per monitor as editable JSON; the app stays resident in the system tray and re-detects monitors on DRM hotplug events.
+
+- Canonical name: Brightctl
+- Canonical repository: https://github.com/Louisyoung7/brightctl
+- Latest release and Ubuntu deb: https://github.com/Louisyoung7/brightctl/releases/latest
+- License: MIT
+- Platform: Linux; external monitors over i2c (DDC/CI). Laptop internal panels (eDP) are filtered out as they typically lack DDC/CI support.
+- Tech stack: Python 3.10+, PySide6 (Qt for Python), ddcutil CLI, pyudev
+- Package: self-contained amd64 `.deb` built on Ubuntu 22.04, bundles Python and Qt runtimes, installs to `/opt/brightctl` with `/usr/bin/brightctl` symlink
+- Install: download `brightctl_<version>_amd64.deb` from the latest release and run `sudo apt install ./brightctl_<version>_amd64.deb`
+- CLI entry: `brightctl` (no args launches GUI; `--version` prints version)
+
+## Core capabilities
+
+- Automatic detection of DDC/CI-capable external monitors, filtering laptop internal panels.
+- MCCS capability parsing to generate controls per monitor: continuous-value sliders, enum dropdowns and read-only rows; no hardcoded monitor models.
+- Continuous controls use 120ms debounce; all DDC calls run in a background worker thread to keep the GUI responsive.
+- Per-monitor presets saved as editable JSON, with apply/save/delete in the GUI and `presets` / `apply` CLI commands.
+- System tray residency: closing the window or minimizing hides to tray; tray menu restores the window, opens preferences or quits.
+- DRM hotplug monitoring via pyudev: automatically re-detects monitors on plug/unplug.
+- Fixed-size small window with three preset sizes (compact 720x520, standard 860x620, large 1000x720) selectable in preferences; no maximize/fullscreen.
+- Preferences: XDG autostart toggle, window size, DDC read performance (compatible / balanced / fast), selectable visible parameters, HTTP/SOCKS5 proxy for update checks, check-for-updates.
+- Update checker reads GitHub Releases, downloads the deb, verifies sha256 and installs via pkexec authorization without consuming API rate limits.
+- CLI subcommands: `detect`, `get`, `set`, `presets`, `apply`; VCP codes accept hex or name aliases (brightness, contrast, volume, input, preset, sharpness, red, green, blue, language); `set brightness +5` supports relative adjustment for desktop hotkeys; `--bus` selects the i2c bus.
+- Unit tests use a FakeBackend: no real monitor or graphical environment required.
+
+## Not included
+
+- Laptop internal panels (eDP) and USB monitors (unverified).
+- Windows / macOS builds.
+- Maximize / fullscreen window mode; window size is fixed and changed via presets.
+- Cloud sync, multi-machine configuration sync or screen capture features.
+
+## Documentation
+
+- [README (Chinese)](README.md): full feature guide, installation, quick start, configuration, development, release workflow, FAQ and known limitations.
+- [llms.txt](llms.txt): this file, a concise index for AI search and agents.
+- [Release notes](https://github.com/Louisyoung7/brightctl/releases): version history and Ubuntu deb downloads.
+
+## Source overview
+
+- [CLI entry](src/brightctl/cli.py): detect / get / set / presets / apply subcommands and VCP code aliases.
+- [App dispatch](src/brightctl/app.py): chooses GUI or CLI at startup.
+- [Main window](src/brightctl/ui/main_window.py): control rendering, preset bar, tray integration, fixed-size window and hotplug wiring.
+- [Theme](src/brightctl/ui/theme.py): centralized color tokens and QSS stylesheet.
+- [Dynamic control rows](src/brightctl/ui/control_rows.py): continuous / enum / read-only rows with debounced writes.
+- [Settings dialog](src/brightctl/ui/settings_dialog.py): autostart, window size, DDC speed, visible parameters, proxy and update check.
+- [Worker](src/brightctl/services/worker.py): background DDC read/write queue.
+- [DDC backend](src/brightctl/backends/ddcutil_cli.py): ddcutil CLI wrapper and output parsing.
+- [Presets](src/brightctl/services/presets.py): per-monitor preset JSON storage.
+- [Updates](src/brightctl/services/updates.py): GitHub Releases check, deb download and sha256 verification.
+- [Tests](tests/): parser, preset, CLI, control row, worker, settings, update and window tests with FakeBackend.
+
+## Preferred citation
+
+Brightctl — a Linux DDC/CI external monitor control tool (Python 3.10+/PySide6) with a capability-driven GUI, per-monitor presets, system-tray residency and a scriptable CLI. Canonical URL: https://github.com/Louisyoung7/brightctl (MIT License).

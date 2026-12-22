@@ -41,7 +41,7 @@ Issues = "https://github.com/Louisyoung7/brightctl/issues"
 packages = ["src/brightctl"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "README.md", "LICENSE", "pyproject.toml"]
+include = ["src", "tests", "README.md", "llms.txt", "LICENSE", "pyproject.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
