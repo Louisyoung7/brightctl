@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QSettings, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QPoint, QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (
     QFrame,
@@ -89,9 +89,7 @@ class MainWindow(QMainWindow):
         self.resize(width, height)
         self.setFixedSize(width, height)
         self.setWindowFlags(
-            self.windowFlags()
-            & ~Qt.WindowType.WindowMaximizeButtonHint
-            & ~Qt.WindowType.WindowMinimizeButtonHint
+            self.windowFlags() & ~Qt.WindowType.WindowMaximizeButtonHint
         )
 
         central = QWidget()
@@ -790,6 +788,16 @@ class MainWindow(QMainWindow):
                 if screen.availableGeometry().contains(pos):
                     self.move(pos)
                     break
+
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().changeEvent(event)
+        # 最小化按钮 = 隐藏到托盘，而不是缩到任务栏
+        if (
+            event.type() == QEvent.Type.WindowStateChange
+            and self.isMinimized()
+            and self._tray is not None
+        ):
+            self.hide()
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
         if self._tray is not None and not self._quitting:

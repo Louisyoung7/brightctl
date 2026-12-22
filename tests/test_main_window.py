@@ -1,7 +1,7 @@
 from PySide6.QtCore import Qt
 
 from brightctl.models.displays import Display
-from brightctl.models.vcp import Capabilities, VcpFeature, VcpReading
+from brightctl.models.vcp import Capabilities
 from brightctl.services.settings import (
     WINDOW_SIZE_COMPACT,
     WINDOW_SIZE_LARGE,
@@ -40,7 +40,25 @@ def test_window_fixed_size_and_no_maximize(monkeypatch, tmp_path, qapp) -> None:
         assert window.minimumSize() == window.maximumSize()
         flags = window.windowFlags()
         assert not (flags & Qt.WindowType.WindowMaximizeButtonHint)
-        assert not (flags & Qt.WindowType.WindowMinimizeButtonHint)
+        assert flags & Qt.WindowType.WindowMinimizeButtonHint
+    finally:
+        window._quitting = True
+        window.close()
+
+
+def test_minimize_hides_window_to_tray(monkeypatch, tmp_path, qapp) -> None:
+    from PySide6.QtCore import QEvent
+    from PySide6.QtWidgets import QSystemTrayIcon
+
+    window = _make_window(monkeypatch, tmp_path)
+    try:
+        # offscreen 下无真实系统托盘，注入占位对象走通"最小化到托盘"分支
+        window._tray = QSystemTrayIcon(window)
+        window.show()
+        assert not window.isHidden()
+        monkeypatch.setattr(window, "isMinimized", lambda: True)
+        window.changeEvent(QEvent(QEvent.Type.WindowStateChange))
+        assert window.isHidden()
     finally:
         window._quitting = True
         window.close()
