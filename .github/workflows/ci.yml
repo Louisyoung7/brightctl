@@ -67,7 +67,7 @@ jobs:
         run: desktop-file-validate packaging/brightctl.desktop
 
       - name: Build deb
-        run: packaging/build_deb.sh
+        run: python packaging/build_deb.py
 
       - name: Verify deb
         run: |

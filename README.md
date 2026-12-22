@@ -271,7 +271,7 @@ python3 -m venv .venv
 QT_QPA_PLATFORM=offscreen pytest -q          # 运行单元测试
 .venv/bin/brightctl                          # 启动图形界面
 .venv/bin/brightctl --version                # 打印版本
-packaging/build_deb.sh                       # 构建 deb，产物在 dist/
+python packaging/build_deb.py                # 构建 deb，产物在 dist/
 ```
 
 ### 目录结构
@@ -296,12 +296,13 @@ brightctl/
 ### 打包 deb
 
 ```bash
-packaging/build_deb.sh
+python packaging/build_deb.py
 ```
 
 产物：`dist/brightctl_<版本>_amd64.deb`
 
-- 版本号从 `pyproject.toml` 的 `version` 读取，只需改这一处
+- 版本号从 `pyproject.toml` 的 `version` 读取（用 `tomllib` 解析），只需改这一处；也可传参临时覆盖，如 `python packaging/build_deb.py 0.6.1`
+- 版本解析、control 生成与校验和计算都是纯函数，可直接单测；CI 会构建 deb 并验证版本、软链接、`--version` 与 sha256
 - 程序、Python 与 Qt 运行库装到 `/opt/brightctl`，`/usr/bin/brightctl` 是指向它的软链接
 - CI 会校验 deb 版本与 pyproject 一致、软链接存在、`--version` 输出匹配、sha256 校验和正确
 

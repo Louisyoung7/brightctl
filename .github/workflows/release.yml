@@ -58,7 +58,7 @@ jobs:
           pip install -e ".[packaging]"
 
       - name: Build deb
-        run: packaging/build_deb.sh
+        run: python packaging/build_deb.py
 
       - name: Create GitHub release
         env:
