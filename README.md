@@ -115,7 +115,7 @@ DDC/CI 的速度瓶颈在逐项读取 VCP 值——`ddcutil` 每读一项都要�
 
 ```bash
 sha256sum -c checksums.sha256
-sudo apt install ./brightctl_0.6.0_amd64.deb
+sudo apt install ./brightctl_0.6.1_amd64.deb
 brightctl --version
 ```
 
