@@ -29,6 +29,22 @@ PERFORMANCE_MODES: dict[str, float] = {
 }
 DEFAULT_PERFORMANCE = PERF_BALANCED
 
+# 窗口大小预设：固定三档，彻底去掉最大化/全屏
+WINDOW_SIZE_COMPACT = "compact"
+WINDOW_SIZE_STANDARD = "standard"
+WINDOW_SIZE_LARGE = "large"
+WINDOW_SIZES: dict[str, tuple[int, int]] = {
+    WINDOW_SIZE_COMPACT: (720, 520),
+    WINDOW_SIZE_STANDARD: (860, 620),
+    WINDOW_SIZE_LARGE: (1000, 720),
+}
+WINDOW_SIZE_LABELS: dict[str, str] = {
+    WINDOW_SIZE_COMPACT: "紧凑 · 720 × 520",
+    WINDOW_SIZE_STANDARD: "标准 · 860 × 620",
+    WINDOW_SIZE_LARGE: "宽敞 · 1000 × 720",
+}
+DEFAULT_WINDOW_SIZE = WINDOW_SIZE_COMPACT
+
 _PROBE_URL = "https://github.com"
 
 
@@ -184,4 +200,21 @@ def save_control_options(
     store.setValue(
         "ddc/hidden_controls", ",".join(f"{code:02X}" for code in sorted(options.hidden))
     )
+
+
+def load_window_size(settings: QSettings | None = None) -> str:
+    store = settings if settings is not None else QSettings()
+    size = str(store.value("window/size-preset", DEFAULT_WINDOW_SIZE))
+    return size if size in WINDOW_SIZES else DEFAULT_WINDOW_SIZE
+
+
+def save_window_size(preset: str, settings: QSettings | None = None) -> None:
+    if preset not in WINDOW_SIZES:
+        return
+    store = settings if settings is not None else QSettings()
+    store.setValue("window/size-preset", preset)
+
+
+def size_for(preset: str) -> tuple[int, int]:
+    return WINDOW_SIZES.get(preset, WINDOW_SIZES[DEFAULT_WINDOW_SIZE])
 

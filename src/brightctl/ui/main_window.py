@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QSettings, QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtCore import QPoint, QSettings, QSize, Qt, QTimer
+from PySide6.QtGui import QAction, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -29,7 +29,12 @@ from ..models.displays import Display
 from ..models.vcp import Capabilities, VcpFeature, VcpReading
 from ..services.hotplug import HotplugMonitor
 from ..services.presets import Preset, PresetStore
-from ..services.settings import ControlOptions, PerformanceOptions
+from ..services.settings import (
+    ControlOptions,
+    PerformanceOptions,
+    load_window_size,
+    size_for,
+)
 from ..services.state import DisplayStateStore
 from ..services.worker import DeviceWorker
 from .control_rows import ContinuousRow, EnumRow, ReadOnlyRow
@@ -79,8 +84,15 @@ class MainWindow(QMainWindow):
         self._cached_details: dict[int, VcpReading] | None = None
 
         self.setWindowTitle("Brightctl")
-        self.resize(900, 640)
-        self.setMinimumSize(760, 520)
+        # 固定三档预设尺寸，不提供最大化/全屏
+        width, height = size_for(load_window_size())
+        self.resize(width, height)
+        self.setFixedSize(width, height)
+        self.setWindowFlags(
+            self.windowFlags()
+            & ~Qt.WindowType.WindowMaximizeButtonHint
+            & ~Qt.WindowType.WindowMinimizeButtonHint
+        )
 
         central = QWidget()
         root = QVBoxLayout(central)
@@ -101,8 +113,8 @@ class MainWindow(QMainWindow):
         root.addWidget(self._busy)
 
         self._device_list = QListWidget()
-        self._device_list.setMinimumWidth(200)
-        self._device_list.setMaximumWidth(300)
+        self._device_list.setMinimumWidth(150)
+        self._device_list.setMaximumWidth(220)
         self._device_list.setSpacing(2)
         self._device_list.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
@@ -139,7 +151,7 @@ class MainWindow(QMainWindow):
         splitter.addWidget(sidebar)
         splitter.addWidget(right)
         splitter.setStretchFactor(1, 1)
-        splitter.setSizes([240, 660])
+        splitter.setSizes([180, 536])
         root.addWidget(splitter, 1)
 
         self.setCentralWidget(central)
@@ -664,11 +676,17 @@ class MainWindow(QMainWindow):
 
     def _open_settings(self) -> None:
         hidden_before = set(self._controls.hidden)
-        SettingsDialog(
+        dialog = SettingsDialog(
             self, performance=self._performance, controls=self._controls
-        ).exec()
+        )
+        dialog.windowSizeChanged.connect(self._apply_window_size)
+        dialog.exec()
         if self._controls.hidden != hidden_before:
             self._refresh_current()
+
+    def _apply_window_size(self, dimensions: tuple[int, int]) -> None:
+        width, height = dimensions
+        self.setFixedSize(width, height)
 
     def _on_failed(self, message: str) -> None:
         self._details_loading = False
@@ -736,6 +754,7 @@ class MainWindow(QMainWindow):
             self._show_from_tray()
 
     def _show_from_tray(self) -> None:
+        self.setWindowState(Qt.WindowState.WindowNoState)
         self.showNormal()
         self.raise_()
         self.activateWindow()
@@ -763,16 +782,24 @@ class MainWindow(QMainWindow):
         self._panel_layout.addStretch(1)
 
     def _restore_geometry(self) -> None:
-        geometry = QSettings().value("window/geometry")
-        if geometry is not None:
-            self.restoreGeometry(geometry)
+        # 尺寸由设置里的预设决定（固定尺寸），这里只恢复窗口位置
+        settings = QSettings()
+        pos = settings.value("window/pos", None, QPoint)
+        if pos is not None:
+            for screen in QGuiApplication.screens():
+                if screen.availableGeometry().contains(pos):
+                    self.move(pos)
+                    break
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt override
         if self._tray is not None and not self._quitting:
             self.hide()
             event.ignore()
             return
-        QSettings().setValue("window/geometry", self.saveGeometry())
+        settings = QSettings()
+        settings.setValue("window/pos", self.pos())
+        settings.remove("window/size")
+        settings.remove("window/geometry")
         if self._toast is not None:
             self._toast.close()
         self._worker.shutdown()

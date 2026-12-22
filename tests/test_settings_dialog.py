@@ -7,9 +7,15 @@ from brightctl.services.settings import (
     ControlOptions,
     PerformanceOptions,
     ProxyConfig,
+    WINDOW_SIZE_COMPACT,
+    WINDOW_SIZE_LARGE,
+    WINDOW_SIZE_STANDARD,
     load_control_options,
     load_performance_mode,
     load_proxy_config,
+    load_window_size,
+    save_window_size,
+    size_for,
 )
 from brightctl.ui.settings_dialog import SettingsDialog
 
@@ -138,3 +144,38 @@ def test_check_updates_applies_proxy_and_starts_request(
     assert ("check",) in calls
     assert not dialog._check_button.isEnabled()
     assert dialog._status.text() == "正在检查更新…"
+
+
+def test_window_size_preset_load_save_and_fallback(tmp_path) -> None:
+    store = QSettings(str(tmp_path / "dialog.ini"), QSettings.Format.IniFormat)
+
+    assert load_window_size(store) == WINDOW_SIZE_COMPACT
+
+    save_window_size(WINDOW_SIZE_LARGE, store)
+    assert load_window_size(store) == WINDOW_SIZE_LARGE
+
+    # 未知值回退到默认档
+    store.setValue("window/size-preset", "bogus")
+    assert load_window_size(store) == WINDOW_SIZE_COMPACT
+
+    assert size_for(WINDOW_SIZE_COMPACT) == (720, 520)
+    assert size_for(WINDOW_SIZE_STANDARD) == (860, 620)
+    assert size_for(WINDOW_SIZE_LARGE) == (1000, 720)
+
+
+def test_dialog_emits_window_size_change_and_persists(tmp_path, qapp) -> None:
+    store = QSettings(str(tmp_path / "dialog.ini"), QSettings.Format.IniFormat)
+    dialog = SettingsDialog(settings=store)
+    seen: list[tuple[int, int]] = []
+    dialog.windowSizeChanged.connect(seen.append)
+
+    assert dialog._window_size.currentData() == WINDOW_SIZE_COMPACT
+
+    index = dialog._window_size.findData(WINDOW_SIZE_STANDARD)
+    dialog._window_size.setCurrentIndex(index)
+
+    assert seen == [(860, 620)]
+    assert load_window_size(store) == WINDOW_SIZE_STANDARD
+
+    restored = SettingsDialog(settings=store)
+    assert restored._window_size.currentData() == WINDOW_SIZE_STANDARD

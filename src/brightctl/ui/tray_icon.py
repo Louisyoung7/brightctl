@@ -13,8 +13,8 @@ def make_app_icon(size: int = 256) -> QIcon:
     margin = size * 0.04
     rect = QRectF(margin, margin, size - 2 * margin, size - 2 * margin)
     gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
-    gradient.setColorAt(0.0, QColor("#ffbe4d"))
-    gradient.setColorAt(1.0, QColor("#e08b12"))
+    gradient.setColorAt(0.0, QColor("#6E9BE8"))
+    gradient.setColorAt(1.0, QColor("#2A63C6"))
     painter.setBrush(gradient)
     painter.setPen(Qt.PenStyle.NoPen)
     radius = size * 0.22

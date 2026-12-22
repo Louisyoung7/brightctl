@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QSettings, QSize, Qt, QUrl
+from PySide6.QtCore import QEvent, QSettings, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -40,10 +40,14 @@ from ..services.settings import (
     load_control_options,
     load_performance_mode,
     load_proxy_config,
+    load_window_size,
     save_control_options,
     save_performance_mode,
     save_proxy_config,
+    save_window_size,
     sleep_multiplier_for,
+    size_for,
+    WINDOW_SIZE_LABELS,
 )
 from ..services.updates import Release, UpdateChecker, UpdateInstaller, release_tag
 from .icons import themed_icon
@@ -51,6 +55,8 @@ from .widgets import CardSection, ComboBox, SpinStepper
 
 
 class SettingsDialog(QDialog):
+    windowSizeChanged = Signal(tuple)
+
     def __init__(
         self,
         parent: QWidget | None = None,
@@ -130,6 +136,28 @@ class SettingsDialog(QDialog):
         self._autostart.toggled.connect(self._on_autostart_toggled)
         start.add_row(self._autostart)
         layout.addWidget(start)
+
+        window = CardSection("窗口大小")
+        form = QFormLayout()
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setHorizontalSpacing(16)
+        form.setVerticalSpacing(10)
+        self._window_size = ComboBox()
+        for preset, label in WINDOW_SIZE_LABELS.items():
+            self._window_size.addItem(label, preset)
+        current = load_window_size(self._settings)
+        index = self._window_size.findData(current)
+        self._window_size.setCurrentIndex(index if index >= 0 else 0)
+        form.addRow("预设尺寸", self._window_size)
+        window.add_layout(form)
+        window_hint = QLabel(
+            "窗口固定为所选尺寸，不支持最大化或全屏。切换后立即生效。"
+        )
+        window_hint.setWordWrap(True)
+        window_hint.setProperty("role", "secondary")
+        window.add_row(window_hint)
+        layout.addWidget(window)
+        self._window_size.currentIndexChanged.connect(self._on_window_size_changed)
 
         performance = CardSection("读取性能")
         form = QFormLayout()
@@ -272,6 +300,11 @@ class SettingsDialog(QDialog):
         card.add_row(self._status)
         layout.addWidget(card)
         layout.addStretch(1)
+
+    def _on_window_size_changed(self) -> None:
+        preset = str(self._window_size.currentData())
+        save_window_size(preset, self._settings)
+        self.windowSizeChanged.emit(size_for(preset))
 
     def _set_all_controls(self, checked: bool) -> None:
         for box in self._control_boxes.values():

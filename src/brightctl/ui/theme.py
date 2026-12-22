@@ -35,11 +35,11 @@ LIGHT = Tokens(
     text="#1c1c1e",
     text_secondary="#6e6e76",
     text_muted="#a1a1a8",
-    accent="#f5a623",
-    accent_hover="#ffb43c",
-    accent_pressed="#e09612",
-    accent_soft="rgba(245, 166, 35, 0.16)",
-    accent_text="#1c1c1e",
+    accent="#2A63C6",
+    accent_hover="#2156B0",
+    accent_pressed="#1B4998",
+    accent_soft="rgba(42, 99, 198, 0.12)",
+    accent_text="#FFFFFF",
     danger="#d93025",
 )
 
@@ -52,11 +52,11 @@ DARK = Tokens(
     text="#f2f2f4",
     text_secondary="#a3a4ab",
     text_muted="#6f7078",
-    accent="#ffb02e",
-    accent_hover="#ffc04f",
-    accent_pressed="#e69a1c",
-    accent_soft="rgba(255, 176, 46, 0.18)",
-    accent_text="#1a1a1c",
+    accent="#6192E5",
+    accent_hover="#75A0EB",
+    accent_pressed="#457DDE",
+    accent_soft="rgba(97, 146, 229, 0.16)",
+    accent_text="#0B1020",
     danger="#ff6b5e",
 )
 
