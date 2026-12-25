@@ -146,6 +146,26 @@ def _as_int(value: object, default: int) -> int:
         return default
 
 
+def _as_bool(value: object, default: bool = False) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    if isinstance(value, str):
+        return value.strip().lower() in ("true", "1", "yes", "on")
+    return default
+
+
+def load_silent_start(settings: QSettings | None = None) -> bool:
+    store = settings if settings is not None else QSettings()
+    return _as_bool(store.value("startup/silent", False))
+
+
+def save_silent_start(enabled: bool, settings: QSettings | None = None) -> None:
+    store = settings if settings is not None else QSettings()
+    store.setValue("startup/silent", enabled)
+
+
 def load_proxy_config(settings: QSettings | None = None) -> ProxyConfig:
     store = settings if settings is not None else QSettings()
     return ProxyConfig(

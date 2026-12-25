@@ -40,10 +40,12 @@ from ..services.settings import (
     load_control_options,
     load_performance_mode,
     load_proxy_config,
+    load_silent_start,
     load_window_size,
     save_control_options,
     save_performance_mode,
     save_proxy_config,
+    save_silent_start,
     save_window_size,
     sleep_multiplier_for,
     size_for,
@@ -135,6 +137,18 @@ class SettingsDialog(QDialog):
         self._autostart.setChecked(autostart.is_enabled())
         self._autostart.toggled.connect(self._on_autostart_toggled)
         start.add_row(self._autostart)
+
+        self._silent_start = QCheckBox("静默启动（登录自启时不显示窗口）")
+        self._silent_start.setChecked(load_silent_start(self._settings))
+        self._silent_start.toggled.connect(self._on_silent_start_toggled)
+        start.add_row(self._silent_start)
+        silent_hint = QLabel(
+            "开启后开机自启仅驻留系统托盘，点击托盘图标可唤出窗口；"
+            "手动启动应用仍会显示窗口。若系统托盘不可用，会自动退回显示窗口。"
+        )
+        silent_hint.setWordWrap(True)
+        silent_hint.setProperty("role", "secondary")
+        start.add_row(silent_hint)
         layout.addWidget(start)
 
         window = CardSection("窗口大小")
@@ -351,12 +365,25 @@ class SettingsDialog(QDialog):
 
     def _on_autostart_toggled(self, enabled: bool) -> None:
         try:
-            autostart.set_enabled(enabled)
+            autostart.set_enabled(enabled, silent=self._silent_start.isChecked())
         except OSError as exc:
             self._autostart.blockSignals(True)
             self._autostart.setChecked(not enabled)
             self._autostart.blockSignals(False)
             QMessageBox.warning(self, "开机自启", f"写入自启项失败：{exc}")
+
+    def _on_silent_start_toggled(self, enabled: bool) -> None:
+        save_silent_start(enabled, self._settings)
+        if not autostart.is_enabled():
+            return
+        try:
+            autostart.set_enabled(True, silent=enabled)
+        except OSError as exc:
+            save_silent_start(not enabled, self._settings)
+            self._silent_start.blockSignals(True)
+            self._silent_start.setChecked(not enabled)
+            self._silent_start.blockSignals(False)
+            QMessageBox.warning(self, "静默启动", f"更新自启项失败：{exc}")
 
     def _check_updates(self) -> None:
         self._save_proxy()

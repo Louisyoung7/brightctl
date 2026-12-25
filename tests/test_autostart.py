@@ -64,3 +64,26 @@ def test_quote_exec_escapes_special_characters() -> None:
     assert autostart.quote_exec("/tmp/a\\b") == '"/tmp/a\\\\b"'
     assert autostart.quote_exec("/tmp/100%") == '"/tmp/100%%"'
     assert autostart.quote_exec("/tmp/$x`y`") == '"/tmp/\\$x\\`y\\`"'
+
+
+def test_desktop_entry_silent_flag(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(autostart.sys, "executable", "/opt/brightctl/brightctl")
+    monkeypatch.setattr(autostart.sys, "frozen", True, raising=False)
+
+    assert "--silent" not in autostart.desktop_entry()
+    assert 'Exec="/opt/brightctl/brightctl" --silent' in autostart.desktop_entry(True)
+
+    autostart.set_enabled(True, silent=True)
+    assert "--silent" in autostart.desktop_path().read_text(encoding="utf-8")
+    autostart.set_enabled(True, silent=False)
+    assert "--silent" not in autostart.desktop_path().read_text(encoding="utf-8")
+
+
+def test_set_enabled_defaults_to_saved_silent_preference(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(autostart, "load_silent_start", lambda: True)
+
+    autostart.set_enabled(True)
+
+    assert "--silent" in autostart.desktop_path().read_text(encoding="utf-8")

@@ -4,7 +4,9 @@ from brightctl import cli
 
 
 def main() -> int:
-    args = sys.argv[1:]
+    raw_args = sys.argv[1:]
+    args = [arg for arg in raw_args if arg != "--silent"]
+    silent = len(args) != len(raw_args)
     if args and (args[0] in cli.COMMANDS or args[0] in ("-h", "--help", "-V", "--version")):
         return cli.run(args)
 
@@ -24,7 +26,7 @@ def main() -> int:
     from .ui.theme import apply_theme
     from .ui.tray_icon import make_app_icon
 
-    app = QApplication(sys.argv)
+    app = QApplication([sys.argv[0], *args])
     app.setApplicationName("brightctl")
     app.setApplicationDisplayName("Brightctl")
     app.setOrganizationName("brightctl")
@@ -50,7 +52,9 @@ def main() -> int:
         performance=performance,
         controls=controls,
     )
-    window.show()
+    # 静默启动时仅驻留托盘；托盘不可用时仍显示窗口，避免程序完全隐身
+    if not silent or not window.tray_available:
+        window.show()
     return app.exec()
 
 

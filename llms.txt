@@ -20,10 +20,10 @@ Brightctl is designed for Linux desktop users who have external monitors support
 - MCCS capability parsing to generate controls per monitor: continuous-value sliders, enum dropdowns and read-only rows; no hardcoded monitor models.
 - Continuous controls use 120ms debounce; all DDC calls run in a background worker thread to keep the GUI responsive.
 - Per-monitor presets saved as editable JSON, with apply/save/delete in the GUI and `presets` / `apply` CLI commands.
-- System tray residency: closing the window or minimizing hides to tray; tray menu restores the window, opens preferences or quits.
+- System tray residency: closing the window or minimizing hides to tray; tray menu restores the window, opens preferences or quits. Optional silent startup (`--silent`, controlled by preferences) lets XDG autostart run tray-only without showing the window; falls back to showing the window when no tray is available.
 - DRM hotplug monitoring via pyudev: automatically re-detects monitors on plug/unplug.
 - Fixed-size small window with three preset sizes (compact 720x520, standard 860x620, large 1000x720) selectable in preferences; no maximize/fullscreen.
-- Preferences: XDG autostart toggle, window size, DDC read performance (compatible / balanced / fast), selectable visible parameters, HTTP/SOCKS5 proxy for update checks, check-for-updates.
+- Preferences: XDG autostart toggle, silent startup (tray-only on autostart), window size, DDC read performance (compatible / balanced / fast), selectable visible parameters, HTTP/SOCKS5 proxy for update checks, check-for-updates.
 - Update checker reads GitHub Releases, downloads the deb, verifies sha256 and installs via pkexec authorization without consuming API rate limits.
 - CLI subcommands: `detect`, `get`, `set`, `presets`, `apply`; VCP codes accept hex or name aliases (brightness, contrast, volume, input, preset, sharpness, red, green, blue, language); `set brightness +5` supports relative adjustment for desktop hotkeys; `--bus` selects the i2c bus.
 - Unit tests use a FakeBackend: no real monitor or graphical environment required.
@@ -48,7 +48,7 @@ Brightctl is designed for Linux desktop users who have external monitors support
 - [Main window](src/brightctl/ui/main_window.py): control rendering, preset bar, tray integration, fixed-size window and hotplug wiring.
 - [Theme](src/brightctl/ui/theme.py): centralized color tokens and QSS stylesheet.
 - [Dynamic control rows](src/brightctl/ui/control_rows.py): continuous / enum / read-only rows with debounced writes.
-- [Settings dialog](src/brightctl/ui/settings_dialog.py): autostart, window size, DDC speed, visible parameters, proxy and update check.
+- [Settings dialog](src/brightctl/ui/settings_dialog.py): autostart, silent startup, window size, DDC speed, visible parameters, proxy and update check.
 - [Worker](src/brightctl/services/worker.py): background DDC read/write queue.
 - [DDC backend](src/brightctl/backends/ddcutil_cli.py): ddcutil CLI wrapper and output parsing.
 - [Presets](src/brightctl/services/presets.py): per-monitor preset JSON storage.

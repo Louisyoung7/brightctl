@@ -714,7 +714,13 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("检测到显示接口变化，正在刷新…")
         self._worker.request_detect()
 
+    @property
+    def tray_available(self) -> bool:
+        return self._tray is not None
+
     def _show_toast(self, text: str, kind: str = "info", duration: int = 3000) -> None:
+        if not self.isVisible():
+            return
         if self._toast is not None:
             self._toast.close()
             self._toast.deleteLater()

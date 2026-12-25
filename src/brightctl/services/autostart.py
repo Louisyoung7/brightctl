@@ -4,7 +4,10 @@ import os
 import sys
 from pathlib import Path
 
+from .settings import load_silent_start
+
 APP_NAME = "brightctl"
+SILENT_FLAG = "--silent"
 
 
 def autostart_dir() -> Path:
@@ -38,13 +41,16 @@ def launch_command() -> str:
     return f"{quote_exec(executable)} -m {APP_NAME}"
 
 
-def desktop_entry() -> str:
+def desktop_entry(silent: bool = False) -> str:
+    exec_line = launch_command()
+    if silent:
+        exec_line += f" {SILENT_FLAG}"
     return (
         "[Desktop Entry]\n"
         "Type=Application\n"
         "Name=Brightctl\n"
         "Comment=Control external monitor settings over DDC/CI\n"
-        f"Exec={launch_command()}\n"
+        f"Exec={exec_line}\n"
         "Icon=brightctl\n"
         "Terminal=false\n"
         "NoDisplay=true\n"
@@ -57,12 +63,16 @@ def is_enabled(path: Path | None = None) -> bool:
     return (path or desktop_path()).is_file()
 
 
-def set_enabled(enabled: bool, path: Path | None = None) -> None:
+def set_enabled(
+    enabled: bool, path: Path | None = None, *, silent: bool | None = None
+) -> None:
     target = path or desktop_path()
     if not enabled:
         target.unlink(missing_ok=True)
         return
+    if silent is None:
+        silent = load_silent_start()
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(target.name + ".tmp")
-    temporary.write_text(desktop_entry(), encoding="utf-8")
+    temporary.write_text(desktop_entry(silent), encoding="utf-8")
     os.replace(temporary, target)

@@ -13,7 +13,9 @@ from brightctl.services.settings import (
     load_control_options,
     load_performance_mode,
     load_proxy_config,
+    load_silent_start,
     load_window_size,
+    save_silent_start,
     save_window_size,
     size_for,
 )
@@ -179,3 +181,49 @@ def test_dialog_emits_window_size_change_and_persists(tmp_path, qapp) -> None:
 
     restored = SettingsDialog(settings=store)
     assert restored._window_size.currentData() == WINDOW_SIZE_STANDARD
+
+
+def test_silent_start_persists_and_updates_autostart(tmp_path, monkeypatch, qapp) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    store = QSettings(str(tmp_path / "dialog.ini"), QSettings.Format.IniFormat)
+
+    assert not load_silent_start(store)
+    dialog = SettingsDialog(settings=store)
+    assert not dialog._silent_start.isChecked()
+
+    dialog._autostart.setChecked(True)
+    dialog._silent_start.setChecked(True)
+    assert "--silent" in autostart.desktop_path().read_text(encoding="utf-8")
+
+    dialog._silent_start.setChecked(False)
+    assert "--silent" not in autostart.desktop_path().read_text(encoding="utf-8")
+
+    dialog.done(0)
+    assert not load_silent_start(store)
+    assert not SettingsDialog(settings=store)._silent_start.isChecked()
+
+
+def test_silent_start_applied_when_autostart_enabled_later(
+    tmp_path, monkeypatch, qapp
+) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    store = QSettings(str(tmp_path / "dialog.ini"), QSettings.Format.IniFormat)
+    dialog = SettingsDialog(settings=store)
+    dialog._silent_start.setChecked(True)
+    dialog.done(0)
+
+    assert not autostart.is_enabled()
+    assert load_silent_start(store)
+
+    restored = SettingsDialog(settings=store)
+    assert restored._silent_start.isChecked()
+    restored._autostart.setChecked(True)
+    assert "--silent" in autostart.desktop_path().read_text(encoding="utf-8")
+
+
+def test_silent_start_reads_string_bool_values(tmp_path) -> None:
+    store = QSettings(str(tmp_path / "dialog.ini"), QSettings.Format.IniFormat)
+    store.setValue("startup/silent", "true")
+    assert load_silent_start(store)
+    store.setValue("startup/silent", "false")
+    assert not load_silent_start(store)
